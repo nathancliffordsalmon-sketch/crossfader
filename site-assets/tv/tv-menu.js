@@ -35,7 +35,7 @@ body:has(#ltf-tv-menu){overflow:hidden!important}
 #ltf-tv-menu .help kbd{display:inline-block;background:#2a1a5a;border:1px solid #6a5aa8;border-radius:6px;padding:1px 8px;margin:0 3px;font:inherit;color:#fff}`;
   document.head.appendChild(css);
   root.innerHTML = `<h1>LIKE THE FISH TV</h1><p class="sub">Pick an experience and press <b>OK</b>. Your music, game music or the Like the Fish playlists.</p>
-  <div class="grid">${XP.map(([href, t, d, img, bg, e, remote]) => `<a href="${href}?tv=1" style="background-color:${bg};${img ? `background-image:url('${img}')` : ''}">${img ? '' : `<span class="e">${e}</span>`}${remote ? '<i>remote ready</i>' : ''}<b>${t}</b><small>${d}</small></a>`).join('')}</div>
+  <div class="grid">${XP.map(([href, t, d, img, bg, e, remote]) => `<a href="${href}?tv=1" style="background-color:${bg};${img ? `background-image:url('${img}')` : ''}">${img ? '' : `<span class="e">${e}</span>`}<b>${t}</b><small>${d}</small></a>`).join('')}</div>
   <div class="grid sp"><a href="#spotify" data-act="sp" style="background:linear-gradient(135deg,#0d3b1e,#1db954)"><span class="e">🎧</span><b id="ltf-tv-spt">Connect Spotify</b><small id="ltf-tv-sps">Scan a QR code with your phone. Then the experiences follow whatever you play in Spotify.</small></a></div>
   <p class="help">In an experience: <kbd>OK</kbd> play, then a surprise · <kbd>▶</kbd> next song · <kbd>◀</kbd> change the music · <kbd>▲</kbd> surprise · <kbd>▼</kbd> controls · <kbd>⏯</kbd> pause · <kbd>BACK</kbd> back here</p>`;
   const cards = Array.from(root.querySelectorAll('a'));
