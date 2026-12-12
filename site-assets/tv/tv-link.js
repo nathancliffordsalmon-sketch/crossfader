@@ -6,6 +6,12 @@
   const root = document.getElementById('ltf-tv-link'); if (!root || root.dataset.ready) return; root.dataset.ready = '1';
   const SRC = (document.currentScript && document.currentScript.src) || '';
   const KEY = 'ltf-tvlink-code';
+  /* Always sign in with the site's own Spotify app ID: an old or mistyped ID saved in this browser
+     (for example from Rubber Tree's one-time setup box) makes Spotify answer "Invalid client". */
+  const CLIENT_ID = 'f371dea691a34f28b53f71ff15b17fad';
+  window.SPOTIFY_CLIENT_ID = CLIENT_ID;
+  try { if (localStorage.getItem('rtg-cid') !== CLIENT_ID) localStorage.setItem('rtg-cid', CLIENT_ID); } catch (e) {}
+  function startOver() { ['rtg-cid', 'rtg-pkce', 'rtg-sp-tok', 'ltf-sp-return'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} }); try { localStorage.setItem('rtg-cid', CLIENT_ID); } catch (e) {} start(); }
   const css = document.createElement('style');
   css.textContent = `
 #ltf-tv-link{max-width:520px;margin:10px auto 30px;font:18px/1.45 system-ui,sans-serif;text-align:center}
@@ -39,8 +45,9 @@
     if (!code) return askCode();
     if (!window.LTFSP) { show('<h2>Loading…</h2>'); return setTimeout(start, 300); }
     if (window.LTFSP.connected()) return send();
-    show(`<h2>🎧 Sign in to Spotify</h2><p>Sign in on this phone and your TV will be connected too. Like the Fish only reads what you’re playing; it can’t change anything in your Spotify.</p><button id="tvl-sp">Sign in with Spotify</button><small>TV code: ${code.slice(0, 4)}-${code.slice(4)}</small>`);
+    show(`<h2>🎧 Sign in to Spotify</h2><p>Sign in on this phone and your TV will be connected too. Like the Fish only reads what you’re playing; it can’t change anything in your Spotify.</p><button id="tvl-sp">Sign in with Spotify</button><small>TV code: ${code.slice(0, 4)}-${code.slice(4)}</small><small><a href="#" id="tvl-reset" style="color:#ffd24a">Trouble signing in? Start over</a></small>`);
     root.querySelector('#tvl-sp').onclick = () => window.LTFSP.connect();
+    root.querySelector('#tvl-reset').onclick = (e) => { e.preventDefault(); startOver(); };
   }
   if (!window.LTFSP) { const s = document.createElement('script'); s.src = SRC.replace(/tv\/tv-link\.js.*$/, 'rko/ltf-spotify.js'); document.head.appendChild(s); }
   start();
