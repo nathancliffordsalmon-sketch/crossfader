@@ -33,7 +33,11 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
 /* full screen: bars, buttons and info fade out after a few seconds; any remote press or mouse move brings them back */
 html.ltf-tv :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){transition:opacity .35s ease}
 html.ltf-tv-idle :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){opacity:0!important;pointer-events:none!important;transition:opacity .9s ease}
-html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}`;
+html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}
+/* one Spotify login for the whole TV app: the web player (which wants its own login) is hidden; music plays in the Spotify app */
+html.ltf-sp iframe[src*="open.spotify.com"],html.ltf-sp [id$="-embed"]:not([id$="-amembed"]),html.ltf-sp #rtg-embed,html.ltf-sp .rtg-fullsongs{display:none!important}
+.ltf-sp-note{display:none}
+html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-radius:10px;background:#0d3b1e;color:#d8ffe4;font:600 16px/1.4 system-ui,sans-serif}`;
   document.head.appendChild(css);
   document.documentElement.classList.add('ltf-tv');
 
@@ -127,10 +131,12 @@ html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}`;
       for (let i = 0; i < 8 && !dev; i++) { await sleep(1500); dev = await spDevice(); if (dev && dev.relogin) dev = null; }
     }
     if (!dev) { toast('No Spotify speaker found', 'Open Spotify on your phone, play anything and pick this Fire TV as the speaker', 8000); return false; }
-    const r = await spApi('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev.id), pl ? { context_uri: 'spotify:playlist:' + pl[1] } : undefined);
+    const kind = (pl && pl[2]) || 'playlist';
+    const body = !pl ? undefined : kind === 'track' ? { uris: ['spotify:track:' + pl[1]] } : { context_uri: 'spotify:' + kind + ':' + pl[1] };
+    const r = await spApi('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev.id), body);
     if (needPermission(r)) { toast('One more step', 'Connect Spotify again so the TV can start songs (scan the new code)', 6000); setTimeout(connectSpotify, 2500); return false; }
     if (r.status >= 300) { toast('Spotify didn’t start', r.status === 403 ? 'Starting songs from the TV needs Spotify Premium' : 'Try again, or start it from your phone', 6000); return false; }
-    if (pl) spApi('PUT', '/me/player/shuffle?state=true&device_id=' + encodeURIComponent(dev.id));
+    if (pl && kind === 'playlist') spApi('PUT', '/me/player/shuffle?state=true&device_id=' + encodeURIComponent(dev.id));
     return true;
   }
 
@@ -236,6 +242,54 @@ html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}`;
     }
     if (playing()) { pause(); toast('⏸ Paused'); } else { okPressed(); setFull(true); }
   }
+
+  /* ---------- every Spotify control in every experience uses the one QR login ---------- */
+  function markSpotify() {
+    const on = spotifyConnected(); document.documentElement.classList.toggle('ltf-sp', on);
+    if (!on) return;
+    qa('[id$="-embed"]:not([id$="-amembed"]), #rtg-embed').forEach((emb) => {
+      if (emb.previousElementSibling && emb.previousElementSibling.classList && emb.previousElementSibling.classList.contains('ltf-sp-note')) return;
+      const n = document.createElement('div'); n.className = 'ltf-sp-note'; n.textContent = '🎧 Spotify is connected: these playlists play in the Spotify app on this TV, with full songs.';
+      emb.parentNode.insertBefore(n, emb);
+    });
+  }
+  setTimeout(markSpotify, 1500); window.addEventListener('storage', markSpotify);
+  function parseSpotify(u) { const m = String(u || '').match(/(playlist|album|track)[\/:]([A-Za-z0-9]{10,})/); return m ? ['Your link', m[2], m[1]] : null; }
+  function plFromSelect(sel) { if (!sel || !sel.value) return null; const o = sel.options[sel.selectedIndex]; const id = parseSpotify(sel.value) ? parseSpotify(sel.value)[1] : sel.value; return /^[A-Za-z0-9]{16,}$/.test(id) ? [o ? o.text : 'Playlist', id, 'playlist'] : null; }
+  function randomPl(xmas) { let L = playlists(); if (xmas) { const x = ((window.PQ_PLAYLISTS && window.PQ_PLAYLISTS.length) ? window.PQ_PLAYLISTS : FALLBACK_PL).filter(([n]) => /xmas|christmas|holiday|santa|noel|winter/i.test(n)); if (x.length) L = x; } return L[Math.floor(Math.random() * L.length)]; }
+  async function playOnSpotify(pl) {
+    if (!pl) return;
+    follow(true);
+    if (await spPlay(pl)) { toast('🎧 ' + pl[0], 'Playing in Spotify · the room follows along', 5000); setFull(true); }
+  }
+  const isSpotifyOpt = (o) => !!o && (/spotify|christmas playlist/i.test(o.text) || /^(spotify|xmas)$/.test(o.value));
+  document.addEventListener('click', (e) => {
+    const el = e.target && e.target.closest ? e.target.closest('a,button') : null; if (!el) return;
+    const id = el.id || '', cls = (el.className && el.className.baseVal == null ? el.className : '') || '', txt = (el.textContent || '').trim();
+    const connected = spotifyConnected();
+    const stop = () => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+    // Spotify log-in links and "connect" buttons: use the QR code instead
+    if (el.tagName === 'A' && /accounts\.spotify\.com|open\.spotify\.com/.test(el.href || '')) { stop(); if (connected) toast('🎧 Spotify is already connected', 'Music plays in the Spotify app on this TV'); else connectSpotify(); return; }
+    if (el.tagName === 'BUTTON' && /connect my spotify|log in with spotify|connect spotify/i.test(txt)) { stop(); if (connected) { follow(); } else connectSpotify(); return; }
+    if (!connected) return;
+    // quick-play bars: a Spotify choice plays in the Spotify app
+    const qsel = C.qsel();
+    if (el === C.play() && qsel && isSpotifyOpt(qsel.options[qsel.selectedIndex])) { stop(); playOnSpotify(randomPl(qsel.value === 'xmas')); return; }
+    if (/(^|\s)cif-play(\s|$)/.test(cls)) { stop(); playOnSpotify(plFromSelect(q('.cif-pl')) || randomPl()); return; }
+    // the Spotify tab: random, Christmas, load
+    if (/-xrand$/.test(id)) { stop(); playOnSpotify(randomPl(true)); return; }
+    if (/(-rand$|^spRand$)/.test(id) || /(^|\s)cif-rand(\s|$)/.test(cls)) { stop(); playOnSpotify(randomPl()); return; }
+    if (/(-load$|-embed-load$|^spLoad$)/.test(id)) {
+      stop();
+      const url = q('input[id$="-url"]'), fromUrl = url && url.value ? parseSpotify(url.value) : null;
+      playOnSpotify(fromUrl || plFromSelect(q('select[id$="-pl"], #spSel, .cif-pl')) || randomPl());
+      return;
+    }
+  }, true);
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!spotifyConnected() || !t || t.tagName !== 'SELECT') return;
+    if (/(-pl$|^spSel$)/.test(t.id || '') || /(^|\s)cif-pl(\s|$)/.test(t.className || '')) { e.stopImmediatePropagation(); playOnSpotify(plFromSelect(t)); }
+  }, true);
 
   /* ---------- keys: arrows and OK come straight from the remote; the app sends ⏯ ⏪ ⏩ ≡ through ltfTvKey ---------- */
   window.ltfTvKey = function (name) {
