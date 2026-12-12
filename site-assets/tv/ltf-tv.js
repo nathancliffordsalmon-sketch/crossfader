@@ -122,6 +122,13 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   }
   function surprise() {
     if (/retroamp/.test(P)) { const v = q('#ra-viz'); if (v) { v.selectedIndex = (v.selectedIndex + 1) % v.options.length; v.dispatchEvent(new Event('change', { bubbles: true })); toast('✨ ' + v.options[v.selectedIndex].text); return true; } }
+    if (/shore-club/.test(P)) {
+      const cyc = (id, label) => { const v = q(id); if (!v || !v.options.length) return false; v.selectedIndex = (v.selectedIndex + 1) % v.options.length; v.dispatchEvent(new Event('change', { bubbles: true })); toast(label + v.options[v.selectedIndex].text); return true; };
+      const r = Math.random();
+      if (r < 0.4 && cyc('#shr-fact', '🎶 Now on stage: ')) return true;
+      if (r < 0.75 && cyc('#shr-fscn', '✨ ')) return true;
+      const b2 = r < 0.88 ? qa('#shr button.beach')[0] : q('#shr-dn'); if (b2) { b2.click(); toast(r < 0.88 ? '🏖 Off to the beach!' : '🌙 ' + (b2.textContent || '').trim()); return true; }
+    }
     const b = C.surprise(); if (b) { b.click(); toast('🎁 Surprise!'); return true; }
     return false;
   }
