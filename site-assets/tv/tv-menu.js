@@ -30,21 +30,28 @@ body:has(#ltf-tv-menu){overflow:hidden!important}
 #ltf-tv-menu a small{font-size:clamp(11px,1.05vw,17px);color:#f0e8ff;padding-bottom:1.2vh;margin-top:.4vh}
 #ltf-tv-menu a i{position:absolute;top:1vh;right:.8vw;font:700 clamp(10px,.9vw,15px) system-ui;font-style:normal;background:#2a8a3a;border-radius:99px;padding:3px 10px}
 #ltf-tv-menu a:focus,#ltf-tv-menu a.f{transform:scale(1.07);border-color:#ffd24a;box-shadow:0 0 0 4px #ffd24a,0 14px 40px rgba(255,210,74,.35);z-index:2}
+#ltf-tv-menu .grid.sp{margin-top:2.2vw;grid-template-columns:repeat(4,1fr)}
 #ltf-tv-menu .help{margin-top:3vh;font-size:clamp(12px,1.2vw,20px);color:#c8b8ff}
 #ltf-tv-menu .help kbd{display:inline-block;background:#2a1a5a;border:1px solid #6a5aa8;border-radius:6px;padding:1px 8px;margin:0 3px;font:inherit;color:#fff}`;
   document.head.appendChild(css);
   root.innerHTML = `<h1>LIKE THE FISH TV</h1><p class="sub">Pick an experience and press <b>OK</b>. Your music, game music or the Like the Fish playlists.</p>
   <div class="grid">${XP.map(([href, t, d, img, bg, e, remote]) => `<a href="${href}?tv=1" style="background-color:${bg};${img ? `background-image:url('${img}')` : ''}">${img ? '' : `<span class="e">${e}</span>`}${remote ? '<i>remote ready</i>' : ''}<b>${t}</b><small>${d}</small></a>`).join('')}</div>
+  <div class="grid sp"><a href="#spotify" data-act="sp" style="background:linear-gradient(135deg,#0d3b1e,#1db954)"><span class="e">🎧</span><b id="ltf-tv-spt">Connect Spotify</b><small id="ltf-tv-sps">Scan a QR code with your phone. Then the experiences follow whatever you play in Spotify.</small></a></div>
   <p class="help">In an experience: <kbd>OK</kbd> play, then a surprise · <kbd>▶</kbd> next song · <kbd>◀</kbd> change the music · <kbd>▲</kbd> surprise · <kbd>▼</kbd> controls · <kbd>⏯</kbd> pause · <kbd>BACK</kbd> back here</p>`;
   const cards = Array.from(root.querySelectorAll('a'));
   let i = 0; try { i = +sessionStorage.getItem('ltf.tv.menu') || 0; } catch (e) {}
   function cols() { return getComputedStyle(root.querySelector('.grid')).gridTemplateColumns.split(' ').length; }
   function focus(n) { i = Math.max(0, Math.min(cards.length - 1, n)); cards.forEach((c, k) => c.classList.toggle('f', k === i)); cards[i].focus({ preventScroll: false }); try { sessionStorage.setItem('ltf.tv.menu', i); } catch (e) {} }
+  function act(a) { if (a.dataset.act === 'sp') { if (window.ltfTvConnect) window.ltfTvConnect(); return true; } return false; }
+  cards.forEach((a) => a.addEventListener('click', (e) => { if (act(a)) e.preventDefault(); }));
+  function spState() { const on = window.ltfTvSpotify && window.ltfTvSpotify(); const t = document.getElementById('ltf-tv-spt'), s = document.getElementById('ltf-tv-sps'); if (t && on) { t.textContent = '✅ Spotify connected'; s.textContent = 'Play music in Spotify and pick this Fire TV as the speaker. Press OK to connect again.'; } }
+  setTimeout(spState, 800);
   document.addEventListener('keydown', (e) => {
+    if (document.getElementById('ltf-tv-qr')) return;
     const c = cols(); let n = i;
     if (e.key === 'ArrowRight') n = i + 1; else if (e.key === 'ArrowLeft') n = i - 1; else if (e.key === 'ArrowDown') n = i + c; else if (e.key === 'ArrowUp') n = i - c;
-    else if (e.key === 'Enter') { e.preventDefault(); location.href = cards[i].href; return; } else return;
-    e.preventDefault(); if (n >= 0 && n < cards.length) focus(n);
+    else if (e.key === 'Enter') { e.preventDefault(); if (!act(cards[i])) location.href = cards[i].href; return; } else return;
+    e.preventDefault(); if (n >= cards.length && e.key === 'ArrowDown' && i < cards.length - 1) n = cards.length - 1; if (n >= 0 && n < cards.length) focus(n);
   }, true);
   cards.forEach((c, k) => c.addEventListener('focus', () => { i = k; cards.forEach((x, j) => x.classList.toggle('f', j === k)); }));
   focus(i);

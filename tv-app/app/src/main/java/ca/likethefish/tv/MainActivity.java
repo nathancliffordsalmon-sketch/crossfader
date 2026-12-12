@@ -7,20 +7,43 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.content.Context;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 
 /* Like the Fish TV: shows likethefish.ca full screen on Fire TV, with the remote wired to the experiences.
    The site's own script (site-assets/tv/ltf-tv.js) does the rest; it switches on because of "LTFTV" in the user agent. */
 public class MainActivity extends Activity {
     static final String HOME = "https://likethefish.ca/tv/";
     static final String HELPER = "https://cdn.jsdelivr.net/gh/nathancliffordsalmon-sketch/crossfader@main/site-assets/tv/ltf-tv.js";
+    /* Runs before the page's own scripts: draw at 1 pixel per CSS pixel (TV boxes report 2, which makes the
+       full-screen visualizers paint four times as many pixels and run slowly), then load the remote helper. */
+    static final String EARLY = "try{Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true});}catch(e){}"
+            + "(function(){function go(){if(window.__ltfTvLoaded)return;window.__ltfTvLoaded=1;var s=document.createElement('script');s.src='" + "HELPER_URL" + "';(document.head||document.documentElement).appendChild(s);}"
+            + "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();";
     WebView web;
+
+    /** The page calls LTFTVNative.showKeyboard() when a text box gets focus: WebView on Fire TV doesn't open it by itself. */
+    class Bridge {
+        @JavascriptInterface
+        public void showKeyboard() {
+            runOnUiThread(() -> {
+                web.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);
+            });
+        }
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -43,12 +66,22 @@ public class MainActivity extends Activity {
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
+        web.addJavascriptInterface(new Bridge(), "LTFTVNative");
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web, EARLY.replace("HELPER_URL", HELPER), Collections.singleton("https://likethefish.ca"));
+        }
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String scheme = r.getUrl().getScheme();
                 return !("https".equals(scheme) || "http".equals(scheme)); // keep web pages inside the app, ignore other links
+            }
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                v.evaluateJavascript("try{Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true});}catch(e){}", null);
             }
             @Override
             public void onPageFinished(WebView v, String url) {
