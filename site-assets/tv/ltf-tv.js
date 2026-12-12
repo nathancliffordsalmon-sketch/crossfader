@@ -88,14 +88,14 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   const first = (...sels) => { for (const s of sels) { const el = typeof s === 'function' ? s() : q(s); if (el) return el; } return null; };
   const quickBar = () => { const go = qa('button.go').find((b) => /^\s*▶\s*play\s*$/i.test(b.textContent || '')); return go ? go.parentElement : null; };
   const C = {
-    fs: () => first('[id$="-fs"]', '.rtg-fsbtn', '.cif-fs', '#dive', '#ra-full', () => byText('button', /full\s*screen|fullscreen|⤢|⛶/i)),
+    fs: () => first('button[id$="-fs"]', '.rtg-fsbtn', '.cif-fs', '#dive', '#ra-full', () => byText('button', /full\s*screen|fullscreen|⤢|⛶/i)),
     exit: () => qa('#fsClose, .ra-fs-x, #pq-fsx, .cif-fsx').find(shown) || null,
     full: () => !!(q('.isl-full, .hol-full, .shr-full, .rtg-full, .cif-full, #pq-tv.full, .pq-full') || C.exit() || (() => { const b = C.fs(); return b && /exit|✕/i.test(b.textContent || ''); })()),
-    qsel: () => first('[id$="-qsel"]', '#qpSel', '.cif-gmcoll', '#ra-gmcoll', () => { const b = quickBar(); return b && b.querySelector('select'); }),
-    play: () => first('[id$="-qgo"]', '#qpGo', '.cif-gmgo', '#ra-rkobtn', () => { const b = quickBar(); return b && b.querySelector('button.go'); }),
-    stop: () => first(() => { const s = q('[id$="-qstop"]'); return s && !s.hidden ? s : null; }, () => { const b = quickBar(); const s = b && b.querySelector('button.stop'); return s && !s.hidden && getComputedStyle(s).display !== 'none' ? s : null; }),
-    next: () => first('[id$="-gmnext"]', '#rko-next', '.cif-gmnext', '#ra-next', () => (/fishamp/.test(P) ? q('#next') : null), '[id$="-amnext"]'),
-    surprise: () => first('[id$="-enc"]', '#rtg-cray', () => qa('.cif-boom').find(shown) || q('.cif-boom'), '#fsNext', '#pq-vzmode', '[id$="-fscheme"]', '[id$="-skip"]'),
+    qsel: () => first('select[id$="-qsel"]', '#qpSel', '.cif-gmcoll', '#ra-gmcoll', () => { const b = quickBar(); return b && b.querySelector('select'); }),
+    play: () => first('button[id$="-qgo"]', '#qpGo', '.cif-gmgo', '#ra-rkobtn', () => { const b = quickBar(); return b && b.querySelector('button.go'); }),
+    stop: () => first(() => { const s = q('button[id$="-qstop"]'); return s && !s.hidden ? s : null; }, () => { const b = quickBar(); const s = b && b.querySelector('button.stop'); return s && !s.hidden && getComputedStyle(s).display !== 'none' ? s : null; }),
+    next: () => first('button[id$="-gmnext"]', '#rko-next', '.cif-gmnext', '#ra-next', () => (/fishamp/.test(P) ? q('#next') : null), 'button[id$="-amnext"]'),
+    surprise: () => first('button[id$="-enc"]', '#rtg-cray', () => qa('.cif-boom').find(shown) || q('.cif-boom'), '#fsNext', '#pq-vzmode', 'button[id$="-fscheme"]', 'button[id$="-skip"]'),
     follow: () => first('[data-tab="acct"]', '.cif-acct', '#ra-spbtn', () => byText('button', /my spotify app|my spotify account|follow whatever/i))
   };
   function isFull() { return C.full(); }
