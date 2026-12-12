@@ -26,7 +26,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
 #ltf-tv-qr .qr svg{width:34vh;height:34vh}
 #ltf-tv-qr h2{margin:0 0 1.5vh;font-size:clamp(22px,3vw,44px);color:#1db954}
 #ltf-tv-qr p{margin:.8vh 0;font-size:clamp(14px,1.6vw,24px);line-height:1.4}
-#ltf-tv-qr b.code{font:800 clamp(22px,3vw,44px) monospace;letter-spacing:.12em;color:#ffd24a}
+#ltf-tv-qr b.code{white-space:nowrap;font:800 clamp(22px,3vw,44px) monospace;letter-spacing:.12em;color:#ffd24a}
 #ltf-tv-qr small{display:block;margin-top:2vh;color:#c8b8ff;font-size:clamp(12px,1.2vw,18px)}`;
   document.head.appendChild(css);
   document.documentElement.classList.add('ltf-tv');
