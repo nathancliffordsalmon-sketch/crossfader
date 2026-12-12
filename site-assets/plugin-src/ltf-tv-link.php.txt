@@ -1,0 +1,79 @@
+<?php
+/**
+ * Plugin Name: Like the Fish TV Link
+ * Description: Lets the Like the Fish TV app (Fire TV) connect to Spotify with a QR code. The phone finishes the Spotify sign-in and hands the login to the TV through a one-time code that lasts 10 minutes. Endpoint: /wp-json/ltf/v1/tvlink
+ * Version: 1.0.0
+ * Author: Like the Fish
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+function ltf_tvlink_code( $c ) {
+	$c = strtoupper( preg_replace( '/[^A-Za-z0-9]/', '', (string) $c ) );
+	return ( strlen( $c ) >= 6 && strlen( $c ) <= 12 ) ? $c : '';
+}
+
+function ltf_tvlink_limit( $what, $max ) {
+	$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+	$key = 'ltf_tvl_rl_' . $what . '_' . md5( $ip . gmdate( 'YmdH' ) );
+	$n   = (int) get_transient( $key );
+	if ( $n >= $max ) {
+		return false;
+	}
+	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
+	return true;
+}
+
+function ltf_tvlink_reply( $data, $status = 200 ) {
+	$res = new WP_REST_Response( $data, $status );
+	$res->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+	return $res;
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'ltf/v1', '/tvlink', array(
+		array(
+			'methods'             => 'POST',
+			'permission_callback' => '__return_true',
+			'callback'            => function ( WP_REST_Request $req ) {
+				$site = wp_parse_url( home_url(), PHP_URL_HOST );
+				$from = $req->get_header( 'origin' ) ? $req->get_header( 'origin' ) : $req->get_header( 'referer' );
+				if ( $from && strtolower( (string) wp_parse_url( $from, PHP_URL_HOST ) ) !== strtolower( $site ) ) {
+					return ltf_tvlink_reply( array( 'ok' => false, 'error' => 'Only from likethefish.ca' ), 403 );
+				}
+				if ( ! ltf_tvlink_limit( 'post', 30 ) ) {
+					return ltf_tvlink_reply( array( 'ok' => false, 'error' => 'Too many tries, wait a bit' ), 429 );
+				}
+				$code = ltf_tvlink_code( $req->get_param( 'code' ) );
+				$data = (string) $req->get_param( 'data' );
+				if ( ! $code || strlen( $data ) < 10 || strlen( $data ) > 6000 ) {
+					return ltf_tvlink_reply( array( 'ok' => false, 'error' => 'Bad request' ), 400 );
+				}
+				set_transient( 'ltf_tvl_' . $code, $data, 10 * MINUTE_IN_SECONDS );
+				return ltf_tvlink_reply( array( 'ok' => true ) );
+			},
+		),
+		array(
+			'methods'             => 'GET',
+			'permission_callback' => '__return_true',
+			'callback'            => function ( WP_REST_Request $req ) {
+				if ( ! ltf_tvlink_limit( 'get', 900 ) ) {
+					return ltf_tvlink_reply( array( 'pending' => true, 'slow' => true ), 429 );
+				}
+				$code = ltf_tvlink_code( $req->get_param( 'code' ) );
+				if ( ! $code ) {
+					return ltf_tvlink_reply( array( 'error' => 'Bad code' ), 400 );
+				}
+				$key  = 'ltf_tvl_' . $code;
+				$data = get_transient( $key );
+				if ( false === $data ) {
+					return ltf_tvlink_reply( array( 'pending' => true ) );
+				}
+				delete_transient( $key );
+				return ltf_tvlink_reply( array( 'data' => $data ) );
+			},
+		),
+	) );
+} );
