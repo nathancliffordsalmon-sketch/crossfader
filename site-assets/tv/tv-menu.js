@@ -36,13 +36,36 @@ body:has(#ltf-tv-menu){overflow:hidden!important}
   document.head.appendChild(css);
   root.innerHTML = `<h1>LIKE THE FISH TV</h1><p class="sub">Pick an experience and press <b>OK</b>. Your music, game music or the Like the Fish playlists.</p>
   <div class="grid">${XP.map(([href, t, d, img, bg, e, remote]) => `<a href="${href}?tv=1" style="background-color:${bg};${img ? `background-image:url('${img}')` : ''}">${img ? '' : `<span class="e">${e}</span>`}<b>${t}</b><small>${d}</small></a>`).join('')}</div>
-  <div class="grid sp"><a href="#spotify" data-act="sp" style="background:linear-gradient(135deg,#0d3b1e,#1db954)"><span class="e">🎧</span><b id="ltf-tv-spt">Connect Spotify</b><small id="ltf-tv-sps">Scan a QR code with your phone. Then the experiences follow whatever you play in Spotify.</small></a></div>
+  <div class="grid sp"><a href="#spotify" data-act="sp" style="background:linear-gradient(135deg,#0d3b1e,#1db954)"><span class="e">🎧</span><b id="ltf-tv-spt">Connect Spotify</b><small id="ltf-tv-sps">Scan a QR code with your phone. Then the experiences follow whatever you play in Spotify.</small></a><a href="#update" data-act="up" id="ltf-tv-up" hidden style="background:linear-gradient(135deg,#1a1440,#3a2a8a)"><span class="e">⬆️</span><b id="ltf-tv-upt">App updates</b><small id="ltf-tv-ups">Checking for a newer version…</small></a></div>
   <p class="help">In an experience: <kbd>OK</kbd> play, then a surprise · <kbd>▶</kbd> next song · <kbd>◀</kbd> change the music · <kbd>▲</kbd> surprise · <kbd>▼</kbd> controls · <kbd>⏯</kbd> pause · <kbd>BACK</kbd> back here</p>`;
-  const cards = Array.from(root.querySelectorAll('a'));
+  const hasUpdater = !!(window.LTFTVNative && window.LTFTVNative.checkUpdate);
+  const cards = Array.from(root.querySelectorAll('a')).filter((a) => a.dataset.act !== 'up' || hasUpdater);
   let i = 0; try { i = +sessionStorage.getItem('ltf.tv.menu') || 0; } catch (e) {}
   function cols() { return getComputedStyle(root.querySelector('.grid')).gridTemplateColumns.split(' ').length; }
   function focus(n) { i = Math.max(0, Math.min(cards.length - 1, n)); cards.forEach((c, k) => c.classList.toggle('f', k === i)); cards[i].focus({ preventScroll: false }); try { sessionStorage.setItem('ltf.tv.menu', i); } catch (e) {} }
-  function act(a) { if (a.dataset.act === 'sp') { if (window.ltfTvConnect) window.ltfTvConnect(); return true; } return false; }
+  function act(a) {
+    if (a.dataset.act === 'sp') { if (window.ltfTvConnect) window.ltfTvConnect(); return true; }
+    if (a.dataset.act === 'up') { const N = window.LTFTVNative; if (N && N.updateApp) { upText('⬆️ Updating…', 'Getting the newest version'); N.updateApp(); } return true; }
+    return false;
+  }
+  /* app updates: the Fire TV app checks GitHub for a newer version and installs it from here */
+  function upText(t, s) { const a = document.getElementById('ltf-tv-upt'), b = document.getElementById('ltf-tv-ups'); if (a) a.textContent = t; if (b) b.textContent = s; }
+  window.ltfTvUpdateInfo = function (v) {
+    const card = document.getElementById('ltf-tv-up'); if (!card) return;
+    card.hidden = false;
+    if (v.latest && v.latest > v.current) {
+      upText('⬆️ Update to version ' + v.latestName, 'Press OK to download it, then choose Install. You’re on ' + v.currentName + '.');
+      card.style.boxShadow = '0 0 0 4px #1db954'; card.style.borderColor = '#1db954';
+      if (!sessionStorage.getItem('ltf.tv.upnote')) { sessionStorage.setItem('ltf.tv.upnote', '1'); const t = document.createElement('div'); t.textContent = '⬆️ A new version of Like the Fish TV is ready. Choose “Update” at the bottom of the menu.'; t.style.cssText = 'position:fixed;left:50%;top:3vh;transform:translateX(-50%);z-index:2147483647;background:#0d3b1e;color:#fff;border:2px solid #1db954;border-radius:14px;padding:12px 22px;font:600 22px system-ui,sans-serif'; document.body.appendChild(t); setTimeout(() => t.remove(), 7000); }
+    } else upText('✅ Version ' + v.currentName, v.latest ? 'You have the newest version. Press OK to reinstall it anyway.' : 'Couldn’t check for updates right now. Press OK to reinstall the newest version.');
+  };
+  window.ltfTvUpdateState = function (st, d) {
+    if (st === 'downloading') upText('⬇️ Downloading… ' + (d >= 0 ? d + '%' : ''), 'Keep the TV on');
+    else if (st === 'installing') upText('📦 Choose Install', 'Android’s installer is open. After it installs, choose Open.');
+    else if (st === 'permission') upText('One-time setup', 'Turn on Like the Fish TV under Settings → My Fire TV → Developer options → Install unknown apps, then come back and press OK again.');
+    else if (st === 'error') upText('Update didn’t work', 'Check the internet connection and press OK to try again. (' + (d || '') + ')');
+  };
+  if (window.LTFTVNative && window.LTFTVNative.checkUpdate) { document.getElementById('ltf-tv-up').hidden = false; setTimeout(() => window.LTFTVNative.checkUpdate(), 600); }
   cards.forEach((a) => a.addEventListener('click', (e) => { if (act(a)) e.preventDefault(); }));
   function spState() { const on = window.ltfTvSpotify && window.ltfTvSpotify(); const t = document.getElementById('ltf-tv-spt'), s = document.getElementById('ltf-tv-sps'); if (t && on) { t.textContent = '✅ Spotify connected'; s.textContent = 'Play music in Spotify and pick this Fire TV as the speaker. Press OK to connect again.'; } }
   setTimeout(spState, 800);

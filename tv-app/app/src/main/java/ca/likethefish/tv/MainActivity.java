@@ -9,6 +9,17 @@ import android.view.View;
 import android.view.WindowManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -32,7 +43,30 @@ public class MainActivity extends Activity {
     static final String EARLY = "try{Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true});}catch(e){}"
             + "(function(){function go(){if(window.__ltfTvLoaded)return;window.__ltfTvLoaded=1;var s=document.createElement('script');s.src='" + "HELPER_URL" + "';(document.head||document.documentElement).appendChild(s);}"
             + "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();})();";
+    static final String RELEASE = "https://github.com/nathancliffordsalmon-sketch/crossfader/releases/download/tv-app/";
     WebView web;
+    volatile boolean updating = false;
+
+    void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
+    static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
+    int myVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+    }
+    String myVersionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+    }
+    static HttpURLConnection open(String url) throws Exception {
+        HttpURLConnection c = null;
+        for (int i = 0; i < 6; i++) { // follow GitHub's redirects to its download servers
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "LikeTheFishTV");
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) { url = new URL(new URL(url), c.getHeaderField("Location")).toString(); c.disconnect(); continue; }
+            return c;
+        }
+        return c;
+    }
 
     /** The page calls LTFTVNative.showKeyboard() when a text box gets focus: WebView on Fire TV doesn't open it by itself. */
     class Bridge {
@@ -43,6 +77,62 @@ public class MainActivity extends Activity {
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);
             });
+        }
+
+        @JavascriptInterface
+        public String appVersion() { return myVersionName() + " (" + myVersion() + ")"; }
+
+        /** Asks GitHub for the newest version; answers through window.ltfTvUpdateInfo({current, currentName, latest, latestName}). */
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(() -> {
+                int latest = 0; String latestName = "";
+                try {
+                    HttpURLConnection c = open(RELEASE + "version.json?t=" + System.currentTimeMillis());
+                    InputStream in = c.getInputStream(); ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
+                    while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                    in.close();
+                    JSONObject o = new JSONObject(b.toString("UTF-8"));
+                    latest = o.optInt("versionCode"); latestName = o.optString("versionName");
+                } catch (Exception e) { }
+                js("window.ltfTvUpdateInfo&&window.ltfTvUpdateInfo({current:" + myVersion() + ",currentName:" + q(myVersionName()) + ",latest:" + latest + ",latestName:" + q(latestName) + "})");
+            }).start();
+        }
+
+        /** Downloads the newest app and opens Android's installer. Progress goes to window.ltfTvUpdateState(state, detail). */
+        @JavascriptInterface
+        public void updateApp() {
+            if (updating) return;
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                js("window.ltfTvUpdateState&&window.ltfTvUpdateState('permission','')");
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { }
+                });
+                return;
+            }
+            updating = true;
+            new Thread(() -> {
+                try {
+                    File dir = new File(getCacheDir(), "updates"); dir.mkdirs();
+                    File apk = new File(dir, "LikeTheFishTV.apk"); if (apk.exists()) apk.delete();
+                    HttpURLConnection c = open(RELEASE + "LikeTheFishTV.apk?t=" + System.currentTimeMillis());
+                    int total = c.getContentLength(); InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk);
+                    byte[] buf = new byte[16384]; int n, got = 0, lastPct = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); got += n;
+                        int pct = total > 0 ? (int) (got * 100L / total) : -1;
+                        if (pct != lastPct && pct % 10 == 0) { lastPct = pct; js("window.ltfTvUpdateState&&window.ltfTvUpdateState('downloading','" + pct + "')"); }
+                    }
+                    out.close(); in.close();
+                    Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".updates", apk);
+                    Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    js("window.ltfTvUpdateState&&window.ltfTvUpdateState('installing','')");
+                    runOnUiThread(() -> { try { startActivity(i); } catch (Exception e) { js("window.ltfTvUpdateState&&window.ltfTvUpdateState('error'," + q(e.getMessage()) + ")"); } });
+                } catch (Exception e) {
+                    js("window.ltfTvUpdateState&&window.ltfTvUpdateState('error'," + q(e.getMessage()) + ")");
+                } finally { updating = false; }
+            }).start();
         }
 
         /** Opens the Spotify app for a moment so it shows up as a speaker, then comes back here. */

@@ -32,7 +32,13 @@ jobs:
       - name: Build the app
         working-directory: tv-app
         run: gradle assembleDebug --no-daemon --stacktrace
-      - run: cp tv-app/app/build/outputs/apk/debug/app-debug.apk LikeTheFishTV.apk
+      - name: Collect the app and its version file (the app checks version.json to offer updates)
+        run: |
+          cp tv-app/app/build/outputs/apk/debug/app-debug.apk LikeTheFishTV.apk
+          code=$(grep -oE 'versionCode [0-9]+' tv-app/app/build.gradle | grep -oE '[0-9]+')
+          name=$(grep -oE "versionName '[^']+'" tv-app/app/build.gradle | sed -E "s/versionName '([^']+)'/\1/")
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "$code" "$name" > version.json
+          cat version.json
       - uses: actions/upload-artifact@v4
         with:
           name: LikeTheFishTV
@@ -46,6 +52,8 @@ jobs:
             On Fire TV: install the Downloader app, then enter
             https://github.com/nathancliffordsalmon-sketch/crossfader/releases/download/tv-app/LikeTheFishTV.apk
             Instructions: https://likethefish.ca/firetv/
-          files: LikeTheFishTV.apk
+          files: |
+            LikeTheFishTV.apk
+            version.json
           make_latest: false
           overwrite_files: true
