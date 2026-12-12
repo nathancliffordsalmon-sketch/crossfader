@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const root = document.getElementById('ltf-tv-menu'); if (!root || root.dataset.ready) return; root.dataset.ready = '1';
+  document.body.appendChild(root); // escape the theme's content column so it can fill the screen
   const SRC = (document.currentScript && document.currentScript.src) || '';
   const BASE = SRC.replace(/tv\/tv-menu\.js.*$/, '');
   const XP = [
