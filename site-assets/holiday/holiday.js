@@ -1430,10 +1430,15 @@ function draw(dt, bd) {
   // fire glow on the room
   glow(266, 148, 70, '#ff9a3c', (0.1 + 0.16 * S.energy) * S.fireDim);
   drawBubbles(dt);
-  // retro status bar
-  g.globalAlpha = 0.72; R(0, H - 8, W, 8, '#000000'); g.globalAlpha = 1;
+  // retro status bar (fades away with the other controls in full screen until you move the mouse or press a key)
+  const hudOn = !(document.documentElement.classList.contains('ltf-tv-idle') || (root.querySelector('#hol') && root.querySelector('#hol').classList.contains('hol-idle')));
+  S.hudA = clamp((S.hudA == null ? 1 : S.hudA) + (hudOn ? dt * 3 : -dt * 1.5), 0, 1);
+  if (S.hudA > 0.01) {
+  g.globalAlpha = 0.72 * S.hudA; R(0, H - 8, W, 8, '#000000'); g.globalAlpha = S.hudA;
   pxText(`* PRESENTS ${String(PRESENTS.length).padStart(2, '0')}  COOKIES ${S.cookies}  NUTS ${String(S.nutsTotal).padStart(3, '0')}  TOYS ${String(S.toysMade).padStart(2, '0')}  SONGS ${String(S.songs.length).padStart(2, '0')}`, 3, H - 6, '#ffe680');
   const sn = C.name.toUpperCase(); pxText(sn, W - sn.length * 4 - 3, H - 6, C.lights[Math.floor(S.t * 2) % 5]);
+  g.globalAlpha = 1;
+  }
 }
 let lastT = performance.now(), hudT = 0;
 function step(dt) {

@@ -29,7 +29,13 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
 #ltf-tv-qr h2{margin:0 0 1.5vh;font-size:clamp(22px,3vw,44px);color:#1db954}
 #ltf-tv-qr p{margin:.8vh 0;font-size:clamp(14px,1.6vw,24px);line-height:1.4}
 #ltf-tv-qr b.code{white-space:nowrap;font:800 clamp(22px,3vw,44px) monospace;letter-spacing:.12em;color:#ffd24a}
-#ltf-tv-qr small{display:block;margin-top:2vh;color:#c8b8ff;font-size:clamp(12px,1.2vw,18px)}`;
+#ltf-tv-qr small{display:block;margin-top:2vh;color:#c8b8ff;font-size:clamp(12px,1.2vw,18px)}
+/* full screen: bars, buttons and info fade out after a few seconds; any remote press or mouse move brings them back */
+html.ltf-tv :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){transition:opacity .35s ease}
+html.ltf-tv-idle :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){opacity:0!important;pointer-events:none!important;transition:opacity .9s ease}
+html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}
+/* Rubber Tree: its info panel floats over the bottom of the picture so the tree can use the whole screen */
+html.ltf-tv #rtg.rtg-full .rtg-hud{position:absolute!important;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(180deg,rgba(18,12,8,.55),rgba(18,12,8,.94))}`;
   document.head.appendChild(css);
   document.documentElement.classList.add('ltf-tv');
 
@@ -42,6 +48,19 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     el.innerHTML = msg + (sub ? '<small>' + sub + '</small>' : ''); el.classList.add('on');
     clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), ms || 2400);
   }
+
+  /* ---------- hide the bars when nobody is touching anything ---------- */
+  let idleT = 0;
+  function wake() {
+    const h = document.documentElement; if (h.classList.contains('ltf-tv-idle')) h.classList.remove('ltf-tv-idle');
+    clearTimeout(idleT);
+    idleT = setTimeout(() => {
+      const ae = document.activeElement, busy = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (!busy && !q('#ltf-tv-qr') && typeof window.__ltfTvFull === 'function' && window.__ltfTvFull()) h.classList.add('ltf-tv-idle'); else wake();
+    }, 4000);
+  }
+  ['keydown', 'mousemove', 'pointerdown', 'wheel', 'touchstart'].forEach((ev) => document.addEventListener(ev, wake, { capture: true, passive: true }));
+  wake();
 
   /* ---------- on-screen keyboard: the app opens it whenever a text box gets focus ---------- */
   function kb(t) { if (native && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !/^(button|checkbox|radio|range|submit|file|color)$/i.test(t.type || '')) { try { native.showKeyboard(); } catch (err) {} } }
@@ -141,6 +160,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     follow: () => first('[data-tab="acct"]', '.cif-acct', '#ra-spbtn', () => byText('button', /my spotify app|my spotify account|follow whatever/i))
   };
   function isFull() { return C.full(); }
+  window.__ltfTvFull = isFull;
   function setFull(on) {
     if (isFull() === on) return;
     if (!on) { const x = C.exit(); if (x) { x.click(); return; } }
@@ -221,6 +241,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
 
   /* ---------- keys: arrows and OK come straight from the remote; the app sends ⏯ ⏪ ⏩ ≡ through ltfTvKey ---------- */
   window.ltfTvKey = function (name) {
+    wake();
     if (q('#ltf-tv-qr')) return;
     if (name === 'playpause') playPause();
     else if (name === 'next') nextSong();
@@ -228,6 +249,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     else if (name === 'menu') { if (isFull()) showControls(); else { setFull(true); if (document.activeElement) document.activeElement.blur(); toast('Full screen', 'OK = play · ▲ = surprise · ▼ = controls'); } }
   };
   window.ltfTvBack = function () {
+    wake();
     if (q('#ltf-tv-qr')) { closeQR(); return true; }
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { ae.blur(); return true; }
