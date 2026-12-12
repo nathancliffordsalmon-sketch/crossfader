@@ -90,7 +90,8 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   }
   async function spState() { const r = await spApi('GET', '/me/player'); return r.status === 200 && r.j ? r.j : null; }
   async function spDevice() {
-    const r = await spApi('GET', '/me/player/devices'); const d = (r.j && r.j.devices) || [];
+    const r = await spApi('GET', '/me/player/devices'); if (r.status === 401) return { relogin: true };
+    const d = (r.j && r.j.devices) || [];
     return d.find((x) => x.is_active) || d.find((x) => /fire|cube|tv/i.test(x.name || '') || x.type === 'TV') || d[0] || null;
   }
   function needPermission(r) { const t = JSON.stringify((r && r.j) || ''); return r && (r.status === 401 || (r.status === 403 && /scope|permission/i.test(t))); }
@@ -102,10 +103,11 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   }
   async function spPlay(pl) {
     let dev = await spDevice();
+    if (dev && dev.relogin) { toast('Spotify needs you to sign in again', 'Scan the new code with your phone', 6000); setTimeout(connectSpotify, 2500); return false; }
     if (!dev && native && native.openSpotify) {
       toast('Waking up Spotify on this TV…', 'If Spotify stays on the screen, press BACK to come back here', 7000);
       try { native.openSpotify(); } catch (e) {}
-      for (let i = 0; i < 8 && !dev; i++) { await sleep(1500); dev = await spDevice(); }
+      for (let i = 0; i < 8 && !dev; i++) { await sleep(1500); dev = await spDevice(); if (dev && dev.relogin) dev = null; }
     }
     if (!dev) { toast('No Spotify speaker found', 'Open Spotify on your phone, play anything and pick this Fire TV as the speaker', 8000); return false; }
     const r = await spApi('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev.id), pl ? { context_uri: 'spotify:playlist:' + pl[1] } : undefined);
