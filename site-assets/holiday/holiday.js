@@ -114,7 +114,7 @@ root.innerHTML = `
     </div>
     <div class="hol-row" style="margin-top:12px">
       <select id="hol-scheme" style="flex:0 1 auto" aria-label="Colours">${schemeOpts}</select>
-      <button id="hol-b-santa" class="alt">\u{1F385} Santa visit</button><button id="hol-b-car" class="alt">\u{1F3B6} Carolers</button><button id="hol-b-sleigh" class="alt">\u{1F6F7} Sleigh</button><button id="hol-b-deer" class="alt">\u{1F955} Feed the reindeer</button>
+      <select id="hol-evsel" style="flex:1 1 220px" aria-label="Make something happen"><option value="random">\u{1F381} Something random</option></select><button id="hol-evgo" class="alt">\u{2728} Make it happen</button>
     </div>
     <p class="hol-note">Tip: tap the door, the chimney, the window, the stockings, the nutcrackers or the tree.</p>
     <div class="hol-songs" id="hol-songs"></div>
@@ -334,7 +334,7 @@ const WALL = 150;                       // where the wall meets the floor
 const TX = 178, TY = 40, TB = 156;      // tree: centre x, top, bottom
 const CY = 172, RX = 58, RY = 10;       // toy train oval round the tree
 const FB = { x0: 250, x1: 282, y0: 112, y1: 150 }; // fireplace opening
-const DOOR = { x0: 99, x1: 123, y0: 99, y1: 150 };
+const DOOR = { x0: 103, x1: 133, y0: 82, y1: 150 };
 const WIN = { x0: 16, x1: 82, y0: 36, y1: 102 };
 const CHAIR = { x: 333, seat: 164 };
 const HORN = { x: 357, y: 137 };
@@ -605,7 +605,7 @@ function drawOutside(x0, y0, x1, y1, gy, front) {
   g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
   for (let y = y0; y < y1; y++) R(x0, y, x1 - x0, 1, SKY[clamp(y, 0, WALL)]);
   STARS.forEach((s) => { if (Math.sin(S.t * 2 + s.ph) > -0.3) P(s.x, s.y, '#ffffff'); });
-  circle(68, 46, 5, '#f4f0d8'); P(66, 45, '#d8d4bc'); P(69, 48, '#d8d4bc');
+  circle(68, 46, 5, '#f4f0d8'); P(66, 45, '#d8d4bc'); P(69, 48, '#d8d4bc'); skyExtras(x0, x1);
   for (let x = x0; x < x1; x++) { const h = gy - 6 + Math.round(Math.sin(x * 0.07) * 2); R(x, h, 1, y1 - h, '#c8d6f0'); }
   pine(24, gy - 5, 14); pine(40, gy - 4, 10); pine(108, gy - 5, 16); pine(120, gy - 4, 11);
   // a neighbour's house
@@ -618,8 +618,8 @@ function drawOutside(x0, y0, x1, y1, gy, front) {
 }
 function snowThink(dt) { SNOW.forEach((f) => { f.y += f.v * dt; if (f.y > 152) { f.y = 30; f.x = 8 + rnd() * 130; } }); }
 
-function deerSprite(x, y, dir, eat, f) {
-  g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(dir, 1);
+function deerSprite(x, y, dir, eat, f, k) {
+  k = k || 1; g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(dir * k, k);
   const b = '#8a5a32';
   R(-5, -8, 9, 4, b); R(-4, -4, 7, 1, '#c8a07a'); P(-6, -8, '#f4f0ea');
   const l = f ? 1 : 0; R(-5 + l, -4, 1, 4, b); R(-2 - l, -4, 1, 4, b); R(1 + l, -4, 1, 4, b); R(3 - l, -4, 1, 4, b);
@@ -635,7 +635,7 @@ function tinyElf(x, y, dir, f, arm) {
   if (arm) { P(2, -6, '#2a9a4a'); P(3, -7, '#f2c8a0'); }
   g.restore();
 }
-function startSleigh() { if (S.sleigh) return; S.sleigh = { x: -60, t: 0 }; toast('\u{1F6F7} A sleigh is flying past the window!'); }
+function startSleigh() { if (S.sleigh) return false; S.sleigh = { x: -60, t: 0 }; toast('\u{1F6F7} A sleigh is flying past the window!'); }
 function sleighDraw() {
   const s = S.sleigh; if (!s) return;
   const x = Math.round(s.x), y = Math.round(50 + Math.sin(s.t * 2.2) * 3);
@@ -648,7 +648,7 @@ function sleighDraw() {
     P(rx + (f ? 0 : 1), ry + 2, '#8a5a32'); P(rx + (f ? 4 : 3), ry + 2, '#8a5a32');
   }
 }
-function startDeer() { if (S.deer) return; S.deer = { x: 92, st: 'walk', t: 0, ex: 6, est: 'wait', thrown: 0, carrots: [] }; toast('\u{1F98C} A reindeer is wandering by. The elves have carrots!'); }
+function startDeer() { if (S.deer) return false; S.deer = { x: 92, st: 'walk', t: 0, ex: 6, est: 'wait', thrown: 0, carrots: [] }; toast('\u{1F98C} A reindeer is wandering by. The elves have carrots!'); }
 function deerThink(dt) {
   const d = S.deer; if (!d) return; d.t += dt; const gy = 99;
   if (d.st === 'walk') { d.x -= 9 * dt; if (d.x < -16) { S.deer = null; return; } }
@@ -674,7 +674,7 @@ function deerDraw() {
 /* carolers: walk past the window, knock, the door opens and they sing */
 const CAR_COATS = ['#2a5ad8', '#7a1e22', '#2a7a3a', '#5a2a7a', '#8a5a2a'], CAR_SCARF = ['#ffd24a', '#d42a2a', '#f4f0ea', '#3ac8d8', '#ff8ab0'];
 function startCarolers() {
-  if (S.car) return;
+  if (S.car || S.party) return false;
   const key = pick(CAROL_KEYS);
   S.car = { ph: 'walk', x: -12, t: 0, key, li: 0, next: 0, people: [0, 1, 2].map((i) => ({ coat: pick(CAR_COATS), scarf: pick(CAR_SCARF), hat: i, skin: pick(['#f2c8a0', '#d8a47a', '#a8744a', '#f4d8b8']) })) };
   toast('\u{1F3B6} Carolers are coming up the walk');
@@ -692,7 +692,7 @@ function carolerSprite(x, y, p, k, sing, f) {
 }
 function carolThink(dt) {
   const c = S.car; if (!c) return; c.t += dt;
-  if (c.ph === 'walk') { c.x += 13 * dt; if (c.x > 104) { c.ph = 'knock'; c.t = 0; sayAt(111, 96, 'Knock knock!', 1.4); } }
+  if (c.ph === 'walk') { c.x += 13 * dt; if (c.x > 104) { c.ph = 'knock'; c.t = 0; sayAt(118, 80, 'Knock knock!', 1.4); } }
   else if (c.ph === 'knock') { if (c.t > 1.4) { c.ph = 'open'; c.t = 0; } }
   else if (c.ph === 'open') { S.door = Math.min(1, S.door + dt * 1.2); if (S.door >= 1) { c.ph = 'sing'; c.t = 0; c.next = 0.3; spawnSingers(); } }
   else if (c.ph === 'sing') {
@@ -701,7 +701,7 @@ function carolThink(dt) {
   }
   else if (c.ph === 'bye') { if (c.t > 2.4) { c.ph = 'close'; } }
   else if (c.ph === 'close') { S.door = Math.max(0, S.door - dt * 1.2); if (S.door <= 0) S.car = null; }
-  if (c.ph === 'sing' || c.ph === 'bye') { c.people.forEach((p, i) => { p.x = [102, 111, 120][i] + Math.round(Math.sin(S.beat * Math.PI + i) * (S.playing ? 1 : 0)); p.y = i === 1 ? 150 : 147; p.h = 34; }); }
+  if (c.ph === 'sing' || c.ph === 'bye') { c.people.forEach((p, i) => { p.x = [109, 118, 127][i] + Math.round(Math.sin(S.beat * Math.PI + i) * (S.playing ? 1 : 0)); p.y = i === 1 ? 150 : 148; p.h = 34; }); }
 }
 function carolWindowDraw() {
   const c = S.car; if (!c || c.ph !== 'walk') return;
@@ -722,7 +722,7 @@ function candle(c) {
 }
 function drawWindow() {
   R(10, 30, 78, 78, '#e8e0c8'); R(10, 30, 78, 1, '#ffffff');
-  drawOutside(WIN.x0, WIN.y0, WIN.x1, WIN.y1, 99, () => { sleighDraw(); deerDraw(); carolWindowDraw(); });
+  drawOutside(WIN.x0, WIN.y0, WIN.x1, WIN.y1, 99, () => { sleighDraw(); deerDraw(); carolWindowDraw(); sbfDraw(); snowmanDraw(); });
   R(48, WIN.y0, 2, WIN.y1 - WIN.y0, '#e8e0c8'); R(WIN.x0, 68, WIN.x1 - WIN.x0, 2, '#e8e0c8');
   // frost in the corners
   [[WIN.x0, WIN.y0, 1, 1], [WIN.x1 - 1, WIN.y0, -1, 1], [WIN.x0, WIN.y1 - 1, 1, -1], [WIN.x1 - 1, WIN.y1 - 1, -1, -1]].forEach(([x, y, sx, sy]) => { for (let k = 0; k < 5; k++) for (let j = 0; j < 5 - k; j++) if ((k + j) % 2 === 0) P(x + k * sx, y + j * sy, '#ffffffaa'); });
@@ -732,33 +732,34 @@ function drawWindow() {
   R(0, 26, 98, 3, '#7a4a2a');
 }
 function drawDoor() {
-  R(94, 95, 34, 55, C.trim); R(94, 95, 34, 1, '#ffffff');
-  R(DOOR.x0, DOOR.y0, 24, 51, '#1a0c08');
+  const dw = DOOR.x1 - DOOR.x0, dh = DOOR.y1 - DOOR.y0;
+  R(DOOR.x0 - 4, DOOR.y0 - 4, dw + 8, dh + 4, C.trim); R(DOOR.x0 - 4, DOOR.y0 - 4, dw + 8, 1, '#ffffff'); R(DOOR.x0 - 6, DOOR.y0 - 6, dw + 12, 2, C.trim);
+  R(DOOR.x0, DOOR.y0, dw, dh, '#1a0c08');
   if (S.door > 0) {
-    drawOutside(DOOR.x0, DOOR.y0, DOOR.x1, DOOR.y1, 141, null);
+    drawOutside(DOOR.x0, DOOR.y0, DOOR.x1, DOOR.y1, 140, null);
     const c = S.car;
     if (c && (c.ph === 'sing' || c.ph === 'bye' || c.ph === 'open' || c.ph === 'close')) {
-      g.save(); g.beginPath(); g.rect(DOOR.x0, DOOR.y0, 24, 51); g.clip();
+      g.save(); g.beginPath(); g.rect(DOOR.x0, DOOR.y0, dw, dh); g.clip();
       const sing = c.ph === 'sing' && S.playing ? ((S.beat % 1) < 0.5) : c.ph === 'sing';
-      [0, 2, 1].forEach((i) => { const p = c.people[i]; carolerSprite(p.x || 105 + i * 6, p.y || 150, p, 2, sing && (i === 1 || (S.beatN + i) % 2 === 0), 0); });
+      [0, 2, 1].forEach((i) => { const p = c.people[i]; carolerSprite(p.x || 109 + i * 9, p.y || 150, p, 2, sing && (i === 1 || (S.beatN + i) % 2 === 0), 0); });
       g.restore();
     }
-    // warm light spilling onto the step
-    g.globalAlpha = 0.25 * S.door; R(DOOR.x0 - 4, 150, 32, 3, '#ffe0a0'); g.globalAlpha = 1;
+    g.globalAlpha = 0.25 * S.door; R(DOOR.x0 - 6, 150, dw + 12, 3, '#ffe0a0'); g.globalAlpha = 1;
   }
-  const pw = Math.round(24 * (1 - S.door * 0.86)), dc = '#5a2414';
-  R(DOOR.x0, DOOR.y0, pw, 51, dc);
-  if (pw > 10) {
-    R(DOOR.x0 + 3, DOOR.y0 + 4, pw - 6, 18, '#4a1c0e'); R(DOOR.x0 + 3, DOOR.y0 + 27, pw - 6, 20, '#4a1c0e');
-    P(DOOR.x0 + pw - 4, 126, '#ffd24a'); P(DOOR.x0 + pw - 4, 127, '#c89a2a');
+  const pw = Math.round(dw * (1 - S.door * 0.86)), dc = '#5a2414';
+  R(DOOR.x0, DOOR.y0, pw, dh, dc); R(DOOR.x0 + pw - 1, DOOR.y0, 1, dh, '#3a160a');
+  if (pw > 12) {
+    R(DOOR.x0 + 4, DOOR.y0 + 5, pw - 8, 24, '#4a1c0e'); R(DOOR.x0 + 4, DOOR.y0 + 35, pw - 8, 28, '#4a1c0e');
+    R(DOOR.x0 + 4, DOOR.y0 + 5, pw - 8, 1, '#6a2a16'); R(DOOR.x0 + 4, DOOR.y0 + 35, pw - 8, 1, '#6a2a16');
+    R(DOOR.x0 + pw - 5, 117, 2, 2, '#ffd24a'); P(DOOR.x0 + pw - 5, 119, '#c89a2a');
   }
-  if (pw > 18) { // wreath
-    const wx = DOOR.x0 + 12, wy = 112;
-    for (let a = 0; a < Math.PI * 2; a += 0.25) { P(wx + Math.cos(a) * 5, wy + Math.sin(a) * 5, '#2a8a3a'); P(wx + Math.cos(a) * 4, wy + Math.sin(a) * 4, '#1f6a2a'); }
-    for (let k = 0; k < 6; k++) { const a = k * 1.05 + S.t * 0.2; P(wx + Math.cos(a) * 5, wy + Math.sin(a) * 5, (S.beatN + k) % 3 ? '#d42a2a' : '#ffe680'); }
-    R(wx - 1, wy + 4, 3, 2, '#d42a2a'); P(wx - 2, wy + 6, '#d42a2a'); P(wx + 2, wy + 6, '#d42a2a');
+  if (pw > 24) { // wreath
+    const wx = DOOR.x0 + 15, wy = DOOR.y0 + 17;
+    for (let a = 0; a < Math.PI * 2; a += 0.18) { P(wx + Math.cos(a) * 7, wy + Math.sin(a) * 7, '#2a8a3a'); P(wx + Math.cos(a) * 6, wy + Math.sin(a) * 6, '#1f6a2a'); P(wx + Math.cos(a) * 5, wy + Math.sin(a) * 5, '#2a8a3a'); }
+    for (let k = 0; k < 8; k++) { const a = k * 0.785 + S.t * 0.2; P(wx + Math.cos(a) * 6, wy + Math.sin(a) * 6, (S.beatN + k) % 3 ? '#d42a2a' : '#ffe680'); }
+    R(wx - 2, wy + 5, 5, 2, '#d42a2a'); P(wx - 3, wy + 7, '#d42a2a'); P(wx + 3, wy + 7, '#d42a2a'); P(wx - 3, wy + 8, '#d42a2a'); P(wx + 3, wy + 8, '#d42a2a');
   }
-  R(92, 150, 38, 2, '#8a7a6a');
+  R(DOOR.x0 - 7, 150, dw + 14, 2, '#8a7a6a');
 }
 
 /* ---------- fireplace, stockings with kittens, cookies, Santa's chair and gramophone ---------- */
@@ -931,7 +932,7 @@ const NUTK = [
 ];
 const NUTS = [{ x: 84, y: 190, kind: 0 }, { x: 140, y: 206, kind: 1 }, { x: 224, y: 192, kind: 2 }, { x: 288, y: 208, kind: 3 }].map((n) => ({ ...n, chomp: 0, shells: [], h: 32 }));
 function nutSprite(n) {
-  const x = n.x, y = n.y, K = NUTK[n.kind], gold = '#ffd24a';
+  const x = n.x, y = n.y - nutHop(n, NUTS.indexOf(n)), K = NUTK[n.kind], gold = '#ffd24a';
   n.shells.forEach(([dx, dy]) => P(x + dx, y + dy, '#c8a070'));
   R(x - 5, y - 2, 10, 2, '#2a1a10');
   R(x - 4, y - 5, 3, 3, '#111'); R(x + 1, y - 5, 3, 3, '#111');
@@ -960,8 +961,8 @@ function exitPt() {
 }
 function floorPt() { return { x: 20 + rnd() * 330, y: 184 + rnd() * 24 }; }
 function treeSpot() { return { x: TX - 30 + rnd() * 60, y: 184 + rnd() * 5 }; }
-function spawnElf(plan, from) {
-  if (ELVES.length >= 7) return null;
+function spawnElf(plan, from, force) {
+  if (ELVES.length >= (force ? 13 : 7)) return null;
   from = from || exitPt(); const [col, hat] = pick(ELF_COLS);
   const e = { x: from.x, y: from.y, dir: from.x < 190 ? 1 : -1, col, hat, plan, i: 0, w: 0, wt: rnd() * 2, pose: 'idle', carry: null, h: 15, box: pick(BOXC), home: from };
   plan.push({ go: [from.x, from.y] });
@@ -977,7 +978,7 @@ function elfThink(e, dt) {
 function elfSprite(e) {
   const x = Math.round(e.x), y = Math.round(e.y);
   g.save(); g.translate(x, y); if (e.dir < 0) g.scale(-1, 1);
-  const f = e.pose === 'walk' ? Math.floor(e.wt * 9) % 2 : 0, hop = e.pose === 'sing' && S.playing && (S.beat % 1) < 0.3 ? -1 : 0;
+  const f = e.pose === 'walk' ? Math.floor(e.wt * 9) % 2 : 0, hop = ((e.pose === 'sing' && S.playing) || e.conga) && ((S.playing ? S.beat : S.t * 2) % 1) < 0.3 ? -1 : 0;
   g.translate(0, hop);
   R(-3 + f, -1, 3, 1, '#3a1a0a'); P(-4 + f, -2, '#3a1a0a'); R(1 - f, -1, 3, 1, '#3a1a0a'); P(4 - f, -2, '#3a1a0a');
   R(-2 + f, -4, 1, 3, '#f4f0ea'); P(-2 + f, -3, '#d42a2a'); R(1 - f, -4, 1, 3, '#f4f0ea'); P(1 - f, -3, '#d42a2a');
@@ -996,6 +997,8 @@ function elfSprite(e) {
   g.restore();
   if (e.carry === 'present') { const by = y - 19 + hop; R(x - 3, by, 7, 5, e.box); R(x, by, 1, 5, '#ffd24a'); R(x - 3, by + 2, 7, 1, '#ffd24a'); P(x - 1, by - 1, '#ffd24a'); P(x + 1, by - 1, '#ffd24a'); }
   else if (e.carry === 'plate') { R(x - 4, y - 15, 9, 1, '#f4f0ea'); for (let i = 0; i < 3; i++) R(x - 3 + i * 3, y - 16, 2, 1, '#c88a4a'); R(x + 3, y - 19, 2, 3, '#fcfcff'); }
+  else if (e.carry === 'orn') { const c = e.orn ? C.rib[e.orn.c] : '#d42a2a'; R(x - 1, y - 17, 3, 3, c); P(x - 1, y - 17, '#ffffff'); }
+  else if (e.carry === 'cocoa') { R(x - 2, y - 17, 4, 3, '#f4f0ea'); P(x + 2, y - 16, '#f4f0ea'); R(x - 2, y - 17, 4, 1, '#6a3a1a'); g.globalAlpha = 0.6; P(x - 1, y - 19 - ((S.t * 4) % 2 | 0), '#ffffff'); g.globalAlpha = 1; }
   else if (e.carry === 'broom') { for (let k = 0; k < 9; k++) P(x - 4 + k, y - 15 + Math.round(k * 0.4), '#8a5a2a'); R(x + 4, y - 13, 3, 3, '#d8b44a'); }
   else if (e.carry && e.carry.indexOf('toy:') === 0) toy(e.carry.slice(4), x, y - 14);
 }
@@ -1049,7 +1052,8 @@ function catThink(c, dt) {
   } else {
     if (walkTo(c, c.tx, c.ty, c.why === 'elf' ? c.sp * 1.6 : c.sp, dt)) {
       c.st = 'sit'; c.t = c.why === 'fire' ? 8 + rnd() * 8 : 3 + rnd() * 6;
-      if (c.why === 'toy' && c.toy) { c.dir = 1; c.toy.x += 6; sayAt(c.x, c.y - 14, 'pounce!', 1.2); }
+      if (c.why === 'orn') catBatOrn(c);
+      else if (c.why === 'toy' && c.toy) { c.dir = 1; c.toy.x += 6; sayAt(c.x, c.y - 14, 'pounce!', 1.2); }
       else if (c.why === 'fire' && rnd() < 0.5) say(c, 'purrrr', 1.8);
       else if (rnd() < 0.15) say(c, pick(['meow', 'mrow?', 'mrrp']), 1.4);
     }
@@ -1077,6 +1081,305 @@ function catSprite(c) {
   g.restore();
 }
 
+
+/* ================================================================
+   MORE: the TV, the reindeer dance party, and a dozen festive surprises
+   ================================================================ */
+
+/* ---------- TV on the wall right of the fireplace: holiday screensavers ---------- */
+const TV = { x: 309, y: 42, w: 68, h: 42 };
+const TV_MODES = ['tree', 'wreath', 'bars', 'flake'], TVPK = [];
+S.tvMode = 0; S.tvT = 0;
+function lv(bd, i) { return S.playing ? clamp(bd[((i % bd.length) + bd.length) % bd.length], 0, 1.15) : 0.32 + 0.22 * Math.sin(S.t * 2.1 + i * 0.9); }
+function drawTV(bd) {
+  const { x, y, w, h } = TV, sx = x + 3, sy = y + 3, sw = w - 6, sh = h - 6, cx = sx + sw / 2, cy = sy + sh / 2;
+  const red = '#e8262e', grn = '#22b04a', gold = '#ffd24a', wht = '#f4f4f4';
+  glow(x + w / 2, y + h / 2, 46, '#9fdcff', 0.07 + 0.1 * S.energy);
+  R(x - 1, y - 1, w + 2, h + 2, '#060608'); R(x, y, w, h, '#1c1c22'); R(x, y, w, 1, '#3a3a44'); R(sx, sy, sw, sh, '#05070d');
+  g.save(); g.beginPath(); g.rect(sx, sy, sw, sh); g.clip();
+  const m = TV_MODES[S.tvMode];
+  if (m === 'tree') {
+    for (let i = 0; i < 8; i++) {
+      const ly = sy + sh - 6 - i * 3.6, base = (8 - i) * 3.4, wv = Math.max(1, Math.round(base * (0.45 + 0.6 * lv(bd, i))));
+      R(cx - wv, ly, wv * 2, 3, i % 2 ? grn : '#178a38');
+      if (lv(bd, i) > 0.55) { P(cx - wv, ly + 1, red); P(cx + wv - 1, ly + 1, gold); P(cx - (wv >> 1), ly, wht); }
+    }
+    R(cx - 2, sy + sh - 3, 4, 3, '#7a4a2a');
+    const s = S.playing ? Math.exp(-(S.beat % 1) * 4) : 0.4;
+    const sc = mix(gold, '#ffffff', s); R(cx - 1, sy + 1, 3, 3, sc); P(cx, sy, sc); P(cx - 2, sy + 2, sc); P(cx + 2, sy + 2, sc);
+    for (let k = 0; k < 10; k++) { const fx = sx + ((k * 37 + Math.floor(S.t * 7)) % sw), fy = sy + ((k * 53 + S.t * 9) % sh); if (Math.abs(fx - cx) > 18) P(fx, fy, '#9ab0d8'); }
+  } else if (m === 'wreath') {
+    for (let i = 0; i < 32; i++) {
+      const a = i / 32 * Math.PI * 2 + S.t * 0.15, L = 2 + Math.round(lv(bd, i) * 8);
+      for (let r = 9; r < 9 + L; r++) P(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.9, r > 9 + L - 2 ? (i % 2 ? red : gold) : (i % 2 ? grn : '#178a38'));
+    }
+    for (let a = 0; a < Math.PI * 2; a += 0.08) { P(cx + Math.cos(a) * 8, cy + Math.sin(a) * 7.2, '#1f7a34'); P(cx + Math.cos(a) * 7, cy + Math.sin(a) * 6.3, '#2a9a44'); }
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + S.t * 0.4; P(cx + Math.cos(a) * 7, cy + Math.sin(a) * 6.3, (k + S.beatN) % 2 ? red : gold); }
+    R(cx - 3, cy + 6, 7, 2, red); P(cx - 2, cy + 8, red); P(cx + 2, cy + 8, red);
+  } else if (m === 'bars') {
+    for (let i = 0; i < 12; i++) {
+      const bx = sx + 1 + i * 5, hh = Math.round(clamp(lv(bd, i) * (sh - 7), 1, sh - 5)), top = sy + sh - 1 - hh;
+      for (let yy = top; yy < sy + sh - 1; yy++) R(bx, yy, 4, 1, i % 3 === 1 ? grn : (((yy + Math.floor(S.t * 8)) >> 1) & 1 ? red : wht));
+      TVPK[i] = Math.max((TVPK[i] || 0) - 0.3, hh); R(bx, sy + sh - 2 - Math.round(TVPK[i]), 4, 1, gold);
+      P(bx + 1, top - 1, '#ffffff');
+    }
+    for (let k = 0; k < 14; k++) P(sx + ((k * 29) % sw), sy + ((k * 41 + S.t * 12) % (sh - 4)), '#cfe4ff');
+  } else {
+    const arms = 6, rot = S.t * 0.4;
+    for (let k = 0; k < arms; k++) {
+      const a = rot + k / arms * Math.PI * 2, L = 6 + Math.round(lv(bd, k) * 11), c = k % 2 ? '#bfe8ff' : wht;
+      for (let r = 0; r <= L; r++) P(cx + Math.cos(a) * r, cy + Math.sin(a) * r, c);
+      const br = L * 0.6;
+      for (let r = 0; r < 4; r++) { P(cx + Math.cos(a) * br + Math.cos(a + 0.8) * r, cy + Math.sin(a) * br + Math.sin(a + 0.8) * r, c); P(cx + Math.cos(a) * br + Math.cos(a - 0.8) * r, cy + Math.sin(a) * br + Math.sin(a - 0.8) * r, c); }
+      P(cx + Math.cos(a) * L, cy + Math.sin(a) * L, k % 2 ? red : grn);
+    }
+    R(cx - 1, cy - 1, 3, 3, gold);
+  }
+  g.globalAlpha = 0.2; for (let yy = sy; yy < sy + sh; yy += 2) R(sx, yy, sw, 1, '#000000'); g.globalAlpha = 1;
+  g.restore();
+  P(x + w - 4, y + h - 2, S.playing ? '#3af06a' : '#d42a2a');
+}
+
+/* ---------- reindeer dance party ---------- */
+const DEER_NAMES = ['Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen'];
+S.party = null; S.ball = 0;
+function startParty() {
+  if (S.party || S.car) return false;
+  const names = DEER_NAMES.slice().sort(() => rnd() - 0.5);
+  S.party = { ph: 'open', t: 0, next: 2, deer: [0, 1, 2, 3].map((i) => ({ x: 118, y: 152, tx: 150 + i * 38, ty: 188 + (i % 2) * 9, dir: 1, wt: 0, st: 'wait', name: names[i], spin: i % 2, h: 30 })) };
+  toast('\u{1F98C} The reindeer are coming in for a dance party!');
+  sayAt(118, 78, 'Knock knock! Party time!', 1.6);
+}
+function partyThink(dt) {
+  const p = S.party; S.ball = p && (p.ph === 'enter' || p.ph === 'dance') ? Math.min(1, S.ball + dt / 2) : Math.max(0, S.ball - dt / 2);
+  if (!p) return; p.t += dt;
+  if (p.ph === 'open') { S.door = Math.min(1, S.door + dt * 1.2); if (S.door >= 1) { p.ph = 'enter'; p.t = 0; } }
+  else if (p.ph === 'enter') {
+    let done = 0;
+    p.deer.forEach((d, i) => { if (p.t < i * 0.8) return; d.st = 'walk'; if (walkTo(d, d.tx, d.ty, 26, dt)) { d.st = 'dance'; done++; } });
+    if (done === p.deer.length) { p.ph = 'dance'; p.t = 0; say(p.deer[0], 'Dance party!', 2); }
+  }
+  else if (p.ph === 'dance') {
+    p.next -= dt; if (p.next <= 0) { p.next = 3.2; const d = pick(p.deer); say(d, pick(['Ho ho ho-down!', 'Hooves in the air!', d.name + ' has the moves!', '♪ Jingle all the way! ♪', 'Spin it!', 'Prance, prance!']), 2.2); }
+    if (rnd() < dt * 2) sparkle(214 + (rnd() - 0.5) * 10, 6 + S.ball * 44, pick(C.lights), 1);
+    ELVES.forEach((e) => { if (e.pose === 'idle') e.pose = 'sing'; });
+    if (p.t > 18) { p.ph = 'leave'; p.t = 0; say(p.deer[0], 'Merry Christmas, everybody!', 2.2); }
+  }
+  else if (p.ph === 'leave') {
+    let gone = 0;
+    p.deer.forEach((d, i) => { if (d.st === 'gone') { gone++; return; } if (p.t < i * 0.7) return; d.st = 'walk'; if (walkTo(d, 118, 152, 30, dt)) d.st = 'gone'; });
+    if (gone === p.deer.length) { p.ph = 'close'; }
+  }
+  else if (p.ph === 'close') { S.door = Math.max(0, S.door - dt * 1.2); if (S.door <= 0 && S.ball <= 0) S.party = null; }
+}
+function partyActors(actors) {
+  const p = S.party; if (!p) return;
+  p.deer.forEach((d) => {
+    if (d.st === 'gone' || (d.st === 'wait')) return;
+    actors.push([d.y, () => {
+      const beatPh = S.playing ? S.beat % 1 : (S.t * 2) % 1, hop = d.st === 'dance' && beatPh < 0.3 ? 3 : 0;
+      const dir = d.st === 'dance' ? (d.spin ? ((S.beatN & 1) ? 1 : -1) : ((S.beatN >> 1) & 1 ? 1 : -1)) : d.dir;
+      const f = d.st === 'walk' ? Math.floor(d.wt * 6) % 2 : (beatPh < 0.5 ? 1 : 0);
+      const sy = d.y < WALL + 4 ? 0 : 0;
+      deerSprite(d.x, d.y - hop + sy, dir, false, f, 2);
+    }]);
+  });
+}
+function partyOverlay() {
+  if (S.ball > 0) {
+    const by = Math.round(6 + S.ball * 44); R(214, 4, 1, by - 9, '#8a8a96');
+    circle(214, by, 5, '#b8c0d0');
+    for (let k = 0; k < 12; k++) { const a = k * 0.52 + S.t * 2; P(214 + Math.cos(a) * 4, by + Math.sin(k * 1.7) * 4, (k + Math.floor(S.t * 6)) % 3 ? '#ffffff' : pick(C.lights)); }
+  }
+  const p = S.party; if (!p || p.ph !== 'dance') return;
+  for (let k = 0; k < 8; k++) { const x = 200 + Math.cos(S.t * 0.9 + k * 0.8) * 160, y = 110 + Math.sin(S.t * 1.3 + k * 2) * 70; glow(x, y, 9, C.lights[k % 5], 0.4); }
+}
+
+/* ---------- snowball fight out the window ---------- */
+S.sbf = null;
+function startSnowball() { if (S.sbf) return false; S.sbf = { t: 0, next: 0.8, turn: 0, balls: [], puffs: [] }; toast('❄️ Snowball fight outside!'); }
+function sbfThink(dt) {
+  const s = S.sbf; if (!s) return; s.t += dt; const gy = 99;
+  s.next -= dt;
+  if (s.next <= 0 && s.t < 10) { s.next = 0.8 + rnd() * 0.6; const from = s.turn ? 72 : 26, to = s.turn ? 26 : 72; s.balls.push({ x: from, y: gy - 8, vx: (to - from) / 0.9 + (rnd() - 0.5) * 10, vy: -30 }); s.turn ^= 1; if (rnd() < 0.3) sayAt(s.turn ? 30 : 70, WIN.y1 - 12, pick(['Incoming!', 'Got you!', 'Missed me!', 'Snowball!']), 1.2); }
+  s.balls.forEach((b) => { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 66 * dt; if (b.y > gy - 2 || b.x < 22 || b.x > 76) { b.dead = true; for (let i = 0; i < 4; i++) s.puffs.push({ x: b.x, y: Math.min(b.y, gy - 2), vx: (rnd() - 0.5) * 30, vy: -10 - rnd() * 14, l: 0.5 }); } });
+  s.balls = s.balls.filter((b) => !b.dead);
+  s.puffs.forEach((q) => { q.l -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 60 * dt; }); s.puffs = s.puffs.filter((q) => q.l > 0);
+  if (s.t > 12 && !s.balls.length) S.sbf = null;
+}
+function sbfDraw() {
+  const s = S.sbf; if (!s) return; const gy = 99, th = (k) => (s.t * 3 + k) % 1 < 0.3;
+  R(18, gy - 4, 6, 4, '#e8f0ff'); R(74, gy - 4, 6, 4, '#e8f0ff');
+  tinyElf(26, gy - 1, 1, 0, th(0)); tinyElf(72, gy - 1, -1, 0, th(0.5));
+  s.balls.forEach((b) => { R(b.x, b.y, 2, 2, '#ffffff'); });
+  s.puffs.forEach((q) => P(q.x, q.y, '#ffffff'));
+}
+
+/* ---------- gingerbread run ---------- */
+S.ginger = null;
+function startGinger() { if (S.ginger) return false; S.ginger = { t: 0, men: [0, 1, 2, 3, 4].map((i) => ({ x: -10 - i * 15, y: 202 - (i % 2) * 5, h: 12 })) }; toast('\u{1F36A} The gingerbread men are making a run for it!'); setTimeout(() => { if (S.ginger) say(S.ginger.men[0], 'Run, run, as fast as you can!', 2.6); }, 1500); setTimeout(() => { if (S.ginger) say(S.ginger.men[0], "You can't catch me, I'm the Gingerbread Man!", 2.8); const c = CATS[0]; c.st = 'walk'; c.tx = 360; c.ty = 204; c.why = ''; }, 4500); }
+function gingerThink(dt) { const gm = S.ginger; if (!gm) return; gm.t += dt; gm.men.forEach((m) => { m.x += 24 * dt; }); if (gm.men[gm.men.length - 1].x > 400) S.ginger = null; }
+function gingerSprite(m, i) {
+  const hop = (S.playing ? ((S.beat + i * 0.2) % 1) < 0.3 : ((S.t * 3 + i * 0.2) % 1) < 0.3) ? 2 : 0, x = Math.round(m.x), y = Math.round(m.y) - hop, b = '#b8743a', ic = '#ffffff';
+  const f = Math.floor(S.t * 8 + i) % 2;
+  R(x - 2, y - 11, 5, 4, b); R(x - 3, y - 7, 7, 4, b); P(x - 4, y - 7 + f, b); P(x + 4, y - 7 + (1 - f), b);
+  R(x - 2 - f, y - 3, 2, 3, b); R(x + 1 + f, y - 3, 2, 3, b);
+  P(x - 1, y - 10, '#2a1a0a'); P(x + 1, y - 10, '#2a1a0a'); P(x, y - 8, ic); P(x - 1, y - 8, ic); P(x + 1, y - 8, ic);
+  P(x, y - 6, '#e8262e'); P(x, y - 4, '#22b04a'); P(x - 3, y - 4, ic); P(x + 3, y - 4, ic);
+}
+function gingerActors(actors) { const gm = S.ginger; if (!gm) return; gm.men.forEach((m, i) => { if (m.x > -8 && m.x < W + 8) actors.push([m.y, () => gingerSprite(m, i)]); }); }
+
+/* ---------- nutcracker march ---------- */
+S.march = 0;
+function startMarch() { if (S.march > S.t) return false; S.march = S.t + 10; toast('\u{1FA96} The nutcrackers are on parade!'); say(NUTS[0], 'Ten-hut! Forward, march!', 2.4); setTimeout(() => say(NUTS[2], 'Left! Right! Left!', 2.2), 3500); setTimeout(() => say(NUTS[3], 'Hup, two, three, four!', 2.2), 6500); }
+function nutHop(n, i) { if (S.march <= S.t) return 0; const ph = S.playing ? (S.beat + (i & 1) * 0.5) % 1 : (S.t * 2 + (i & 1) * 0.5) % 1; return ph < 0.4 ? 2 : 0; }
+
+/* ---------- snow indoors ---------- */
+S.isnow = 0; const ISNOW = [];
+function startIndoorSnow() { if (S.isnow > S.t) return false; S.isnow = S.t + 15; ISNOW.length = 0; for (let i = 0; i < 110; i++) ISNOW.push({ x: rnd() * W, y: -rnd() * 160, v: 10 + rnd() * 12, ph: rnd() * 6 }); toast('\u{1F328} It’s snowing indoors!'); setTimeout(() => { const e = pick(ELVES); if (e) say(e, 'Brrr! Who left the sky open?', 2.4); }, 1500); }
+function isnowThink(dt) { if (!ISNOW.length) return; const on = S.isnow > S.t; ISNOW.forEach((f) => { f.y += f.v * dt; if (f.y > H - 9) { if (on) { f.y = -4; f.x = rnd() * W; } else f.dead = true; } }); for (let i = ISNOW.length - 1; i >= 0; i--) if (ISNOW[i].dead) ISNOW.splice(i, 1); }
+function isnowDraw() { ISNOW.forEach((f) => { if (f.y > 0) { const x = f.x + Math.sin(S.t * 1.5 + f.ph) * 3; P(x, f.y, '#ffffff'); if (f.ph > 4) P(x + 1, f.y, '#dfeaff'); } }); }
+
+/* ---------- mistletoe ---------- */
+S.mist = null; const HEARTS = [];
+const HEART = ['.#.#.', '#####', '.###.', '..#..'];
+function startMistletoe() {
+  if (S.mist) return false; const mx = 240 + Math.round(rnd() * 60);
+  S.mist = { x: mx, t: 0, drop: 0 }; toast('\u{1F33F} Who’s under the mistletoe?');
+  [-1, 1].forEach((side) => spawnElf([{ go: [mx + side * 5, 194] }, { wait: 0.4, dir: -side }, { fn: (e) => { if (side > 0) { for (let k = 0; k < 4; k++) setTimeout(() => HEARTS.push({ x: mx + (rnd() - 0.5) * 6, y: 176, l: 2 }), k * 400); say(e, 'Mwah!', 1.6); } } }, { wait: 2.4, pose: 'sing', dir: -side }], side < 0 ? { x: -8, y: 194 } : { x: 392, y: 196 }, true));
+}
+function mistThink(dt) { const m = S.mist; if (m) { m.t += dt; m.drop = m.t < 14 ? Math.min(1, m.drop + dt) : Math.max(0, m.drop - dt); if (m.t > 14 && m.drop <= 0) S.mist = null; } HEARTS.forEach((h) => { h.l -= dt * 0.6; h.y -= 12 * dt; h.x += Math.sin(S.t * 4 + h.l * 3) * 0.3; }); for (let i = HEARTS.length - 1; i >= 0; i--) if (HEARTS[i].l <= 0) HEARTS.splice(i, 1); }
+function mistDraw() {
+  const m = S.mist; if (!m) return; const y = Math.round(29 + m.drop * 46);
+  R(m.x, 29, 1, y - 29, '#c8b890');
+  R(m.x - 3, y, 7, 3, '#3a8a3a'); P(m.x - 4, y + 1, '#2a7a2a'); P(m.x + 4, y + 1, '#2a7a2a'); P(m.x - 1, y + 3, '#f4f4f4'); P(m.x + 1, y + 3, '#f4f4f4'); P(m.x, y + 4, '#f4f4f4'); P(m.x, y - 1, '#d42a2a');
+}
+function heartsDraw() { HEARTS.forEach((h) => { g.globalAlpha = Math.min(1, h.l); HEART.forEach((row, j) => { for (let i = 0; i < 5; i++) if (row[i] === '#') P(h.x - 2 + i, h.y + j, '#ff3a6a'); }); }); g.globalAlpha = 1; }
+
+/* ---------- northern lights and a shooting star ---------- */
+S.aurora = 0; S.shoot = null;
+function startWish() { if (S.aurora > S.t) return false; S.aurora = S.t + 18; setTimeout(() => { S.shoot = { t: 0 }; toast('\u{1F320} A shooting star! Make a wish…'); }, 3500); toast('\u{1F30C} The northern lights are out tonight'); }
+function skyExtras(x0, x1) {
+  const a = S.aurora > S.t ? Math.min(1, (S.aurora - S.t) / 3, (18 - (S.aurora - S.t)) / 3) : 0;
+  if (a > 0) { const cols = ['#3af0a0', '#5ac8ff', '#c070ff']; for (let k = 0; k < 3; k++) { g.globalAlpha = 0.28 * a; for (let x = x0; x < x1; x++) { const y = 42 + k * 6 + Math.sin(x * 0.08 + S.t * 0.8 + k) * 4 + Math.sin(x * 0.03 - S.t * 0.5) * 3; R(x, y, 1, 6 + Math.round(Math.sin(x * 0.2 + S.t + k) * 2), cols[k]); } } g.globalAlpha = 1; }
+  const s = S.shoot; if (s && s.t < 1.4) { const x = 20 + s.t * 70, y = 38 + s.t * 18; for (let k = 0; k < 8; k++) { g.globalAlpha = 1 - k / 8; P(x - k * 2, y - k * 0.5, k ? '#cfe4ff' : '#ffffff'); } g.globalAlpha = 1; }
+}
+
+/* ---------- an ornament falls, the cats bat it around, an elf puts it back ---------- */
+S.orn = null;
+function startOrnament() {
+  if (S.orn) return false; const low = BALLS.filter((b) => b.y > 100); if (!low.length) return false;
+  const b = pick(low); BALLS.splice(BALLS.indexOf(b), 1);
+  S.orn = { b, x: b.x, y: b.y, vx: (b.x < TX ? -1 : 1) * 14, vy: 0, st: 'fall', t: 0, bats: 0, next: 1.2 };
+  toast('\u{1F384} Oops! An ornament fell off the tree');
+}
+function ornThink(dt) {
+  const o = S.orn; if (!o) return; o.t += dt;
+  if (o.st === 'fall' || o.st === 'roll') {
+    o.x += o.vx * dt; o.y += o.vy * dt; o.vy += 120 * dt; o.vx *= (1 - dt * 0.8);
+    const floor = 194; if (o.y >= floor) { o.y = floor; if (Math.abs(o.vy) > 25) o.vy = -o.vy * 0.4; else { o.vy = 0; o.st = 'roll'; } }
+    o.x = clamp(o.x, 14, 370);
+    o.next -= dt;
+    if (o.st === 'roll' && o.next <= 0 && o.bats < 3) { o.next = 99; const c = pick(CATS); c.st = 'walk'; c.tx = o.x - 8; c.ty = clamp(o.y, 182, 210); c.why = 'orn'; }
+    if (o.bats >= 3 && !o.elf) { o.elf = 1; spawnElf([{ go: [o.x - 6, o.y] }, { fn: (e) => { o.st = 'carried'; e.carry = 'orn'; e.orn = o.b; say(e, 'I’ll take that!', 1.6); } }, { go: [o.b.x, 184] }, { wait: 0.6, pose: 'lift' }, { fn: (e) => { e.carry = null; BALLS.push(o.b); sparkle(o.b.x, o.b.y, '#ffffff', 6); say(e, 'Good as new!', 1.8); S.orn = null; } }]); }
+  }
+}
+function catBatOrn(c) { const o = S.orn; if (!o || o.st !== 'roll') return; o.vx = (rnd() < 0.5 ? -1 : 1) * (40 + rnd() * 30); o.vy = -20; o.st = 'fall'; o.bats++; o.next = 1.6; c.dir = o.vx > 0 ? 1 : -1; sayAt(c.x, c.y - 14, pick(['bat!', 'pounce!', 'swat!']), 1.1); }
+function ornActors(actors) { const o = S.orn; if (!o || o.st === 'carried') return; actors.push([Math.max(o.y, 180), () => { const c = C.rib[o.b.c]; R(o.x - 1, o.y - 1, 3, 3, c); P(o.x - 1, o.y - 1, '#ffffff'); P(o.x, o.y - 2, '#d4af37'); }]); }
+
+/* ---------- a puppy pops out of a present ---------- */
+S.pup = null;
+function startPuppy() {
+  if (S.pup || PRESENTS.length < 2) return false; const p = pick(PRESENTS);
+  S.pup = { st: 'shake', t: 0, p, x: TX + p.dx, y: 186, dir: 1, wt: 0, next: 0, h: 12 }; toast('\u{1F381} One of the presents is wiggling…');
+}
+function pupThink(dt) {
+  const u = S.pup; if (!u) return; u.t += dt; u.wt += dt;
+  if (u.st === 'shake') { u.p.pop = 0.35 + 0.1 * Math.sin(u.t * 30); if (u.t > 2) { const i = PRESENTS.indexOf(u.p); if (i >= 0) PRESENTS.splice(i, 1); sparkle(u.x, u.p.y - 6, '#ffffff', 10); u.st = 'run'; u.t = 0; u.y = 186; say(u, 'Yip yip!', 1.6); toast('\u{1F436} Surprise! A puppy!'); CATS.forEach((c, k) => setTimeout(() => sayAt(c.x, c.y - 14, pick(['!', 'hiss!', '?!']), 1.2), 300 + k * 300)); } }
+  else if (u.st === 'run') {
+    u.next -= dt; if (u.next <= 0) { u.next = 0.9 + rnd() * 0.6; const p = floorPt(); u.tx = p.x; u.ty = p.y; if (rnd() < 0.3) say(u, pick(['Yip!', 'Woof!', 'Arf arf!']), 1.1); }
+    walkTo(u, u.tx, u.ty, 55, dt);
+    if (u.t > 11) { u.st = 'out'; say(u, 'Woof!', 1.2); }
+  } else if (u.st === 'out') { if (walkTo(u, 400, 204, 60, dt)) S.pup = null; }
+}
+function pupActors(actors) {
+  const u = S.pup; if (!u || u.st === 'shake') return;
+  actors.push([u.y, () => {
+    g.save(); g.translate(Math.round(u.x), Math.round(u.y)); g.scale(u.dir, 1);
+    const f = Math.floor(u.wt * 12) % 2, wag = Math.floor(u.wt * 16) % 2;
+    R(-4, -6, 8, 4, '#f4f0ea'); P(-2, -5, '#8a5a32'); P(1, -6, '#8a5a32'); P(0, -5, '#8a5a32');
+    R(-4 + f, -2, 1, 2, '#f4f0ea'); R(-2 - f, -2, 1, 2, '#f4f0ea'); R(1 + f, -2, 1, 2, '#f4f0ea'); R(3 - f, -2, 1, 2, '#f4f0ea');
+    R(3, -9, 4, 4, '#f4f0ea'); R(3, -9, 1, 3, '#8a5a32'); P(5, -8, '#111'); P(7, -7, '#111'); P(4, -6, '#d42a2a'); P(5, -6, '#d42a2a');
+    P(-5, -7 - wag, '#f4f0ea'); P(-6, -8 - wag, '#f4f0ea');
+    g.restore();
+  }]);
+}
+
+/* ---------- elf conga line ---------- */
+function startConga() {
+  const pts = []; for (let k = 0; k <= 40; k++) { const a = Math.PI + k / 40 * Math.PI * 2 * -1; pts.push([TX + 120 * Math.cos(a), 192 - 12 * Math.sin(a)]); }
+  pts.push([TX - 120, 192], [392, 198]);
+  toast('\u{1F483} Elf conga line!');
+  for (let i = 0; i < 5; i++) { const e = spawnElf([{ wait: i * 0.5 }].concat(pts.map((p) => ({ go: p, sp: 32 }))), { x: -8, y: 192 }, true); if (e) { e.conga = 1; if (i === 0) setTimeout(() => say(e, 'Conga line! ♪ Jingle bells! ♪', 2.4), 1500); } }
+}
+
+/* ---------- a snowman at the window ---------- */
+S.snowman = null;
+function startSnowman() { if (S.snowman) return false; S.snowman = { x: 96, st: 'in', t: 0 }; toast('⛄ Someone’s at the window…'); }
+function snowmanThink(dt) {
+  const s = S.snowman; if (!s) return; s.t += dt;
+  if (s.st === 'in') { s.x -= 14 * dt; if (s.x <= 62) { s.st = 'wave'; s.t = 0; sayAt(62, WIN.y1 - 30, pick(['Brrr! Let me in!', 'Happy holidays!', 'Got any cocoa?']), 2.4); } }
+  else if (s.st === 'wave') { if (s.t > 6) s.st = 'out'; }
+  else { s.x += 14 * dt; if (s.x > 100) S.snowman = null; }
+}
+function snowmanDraw() {
+  const s = S.snowman; if (!s) return; const x = Math.round(s.x), gy = 100;
+  circle(x, gy - 6, 6, '#f4f8ff'); circle(x, gy - 16, 5, '#f4f8ff'); circle(x, gy - 25, 4, '#f4f8ff');
+  P(x, gy - 14, '#1a1a1a'); P(x, gy - 17, '#1a1a1a'); P(x - 2, gy - 26, '#1a1a1a'); P(x + 1, gy - 26, '#1a1a1a'); R(x - 3, gy - 24, 2, 1, '#ff8a1a');
+  R(x - 3, gy - 33, 6, 4, '#1a1a1a'); R(x - 4, gy - 29, 8, 1, '#1a1a1a'); R(x - 3, gy - 30, 6, 1, '#d42a2a');
+  R(x - 4, gy - 21, 8, 2, '#d42a2a');
+  const wave = s.st === 'wave' ? Math.round(Math.sin(S.t * 8) * 2) : 0;
+  for (let k = 0; k < 6; k++) P(x - 5 - k, gy - 17 - k + (k > 3 ? wave : 0), '#6a4020');
+  for (let k = 0; k < 5; k++) P(x + 5 + k, gy - 16 + Math.round(k * 0.3), '#6a4020');
+}
+
+/* ---------- hot cocoa for Santa ---------- */
+S.cocoa = 0;
+function startCocoa() {
+  if (S.santa.st !== 'chair' || S.cocoa > S.t) return false;
+  toast('☕ Hot cocoa for Santa');
+  spawnElf([{ fn: (e) => { e.carry = 'cocoa'; } }, { go: [CHAIR.x - 20, 182] }, { wait: 0.6, pose: 'lift', dir: 1 }, { fn: (e) => { e.carry = null; S.cocoa = S.t + 12; say({ x: CHAIR.x, y: 136, h: 0 }, 'Ahh, hot cocoa! Thank you!', 2.4); maybeSing(e, 0.5); } }, { wait: 0.5 }]);
+}
+function cocoaDraw() {
+  if (S.cocoa <= S.t || S.santa.st !== 'chair') return;
+  const x = CHAIR.x - 14 + Math.round(S.rock * 1.5), y = 151;
+  R(x, y, 4, 3, '#f4f0ea'); P(x + 4, y + 1, '#f4f0ea'); R(x, y, 4, 1, '#6a3a1a');
+  for (let k = 0; k < 3; k++) { g.globalAlpha = 0.6; P(x + 1 + Math.round(Math.sin(S.t * 3 + k) * 1), y - 2 - k * 2 - ((S.t * 4) % 2 | 0), '#ffffff'); }
+  g.globalAlpha = 1;
+}
+
+/* ---------- the menu of events ---------- */
+const EVENTS = [
+  ['party', '\u{1F98C} Reindeer dance party', startParty], ['car', '\u{1F3B6} Carolers at the door', () => startCarolers()], ['santa', '\u{1F385} Santa down the chimney', () => (S.santa.st !== 'chair' ? false : startSanta())],
+  ['sleigh', '\u{1F6F7} Sleigh across the sky', () => startSleigh()], ['deer', '\u{1F955} Feed the reindeer', () => startDeer()], ['snowball', '❄️ Snowball fight', startSnowball],
+  ['ginger', '\u{1F36A} Gingerbread run', startGinger], ['march', '\u{1FA96} Nutcracker march', startMarch], ['isnow', '\u{1F328} Snow indoors', startIndoorSnow],
+  ['mist', '\u{1F33F} Mistletoe', startMistletoe], ['wish', '\u{1F30C} Northern lights & a shooting star', startWish], ['orn', '\u{1F384} Ornament falls (cats!)', startOrnament],
+  ['pup', '\u{1F436} Puppy in a present', startPuppy], ['conga', '\u{1F483} Elf conga line', startConga], ['snowman', '⛄ Snowman at the window', startSnowman],
+  ['cocoa', '☕ Hot cocoa for Santa', startCocoa],
+  ['kittens', '\u{1F431} Kittens in the stockings', () => { STOCK.forEach((s, i) => setTimeout(() => popKitten(s), i * 350)); toast('\u{1F431} Kittens in the stockings!'); }],
+  ['chorus', '\u{1F3B5} Elf chorus', () => { toast('\u{1F3B5} Elf chorus!'); const key = pick(CAROL_KEYS); for (let i = 0; i < 3; i++) spawnElf([{ go: [150 + i * 22, 190 + (i % 2) * 6] }, { wait: i * 0.9, dir: -1 }, { fn: (e) => say(e, '♪ ' + CAROLS[key][i % CAROLS[key].length] + ' ♪', 3) }, { wait: 5, pose: 'sing' }], null, true); }]
+];
+function surprise(kind) {
+  if (kind) { const ev = EVENTS.find((x) => x[0] === kind); if (ev && ev[2]() === false) toast('That one is already happening. Try another!'); return; }
+  const order = EVENTS.slice().sort(() => rnd() - 0.5);
+  for (const ev of order) { if (ev[0] === 'santa' && S.santa.st !== 'chair') continue; if (ev[2]() !== false) return; }
+}
+function moreThink(dt) {
+  partyThink(dt); sbfThink(dt); gingerThink(dt); isnowThink(dt); mistThink(dt); ornThink(dt); pupThink(dt); snowmanThink(dt);
+  if (S.shoot) { S.shoot.t += dt; if (S.shoot.t > 1.5) S.shoot = null; }
+  S.tvT += dt; if (S.tvT > 15) { S.tvT = 0; S.tvMode = (S.tvMode + 1) % TV_MODES.length; }
+}
+
 /* ================================================================
    EVENTS, BEATS, MAIN LOOP
    ================================================================ */
@@ -1091,17 +1394,10 @@ function holidayNewSong() {
   taskBring(n === 1 ? 'A present for the first song!' : rnd() < 0.5 ? 'Another song, another present!' : null);
   if (n > 1 && n % 4 === 0) setTimeout(() => surprise(), 4000);
 }
-function surprise(kind) {
-  const opts = ['sleigh', 'deer', 'car', 'santa', 'kittens', 'chorus'];
-  kind = kind || pick(opts.filter((k) => !(k === 'sleigh' && S.sleigh) && !(k === 'deer' && S.deer) && !(k === 'car' && S.car) && !(k === 'santa' && S.santa.st !== 'chair')));
-  if (kind === 'sleigh') startSleigh(); else if (kind === 'deer') startDeer(); else if (kind === 'car') startCarolers(); else if (kind === 'santa') startSanta();
-  else if (kind === 'kittens') { STOCK.forEach((s, i) => setTimeout(() => popKitten(s), i * 350)); toast('\u{1F431} Kittens in the stockings!'); }
-  else { toast('\u{1F3B5} Elf chorus!'); const key = pick(CAROL_KEYS); for (let i = 0; i < 3; i++) spawnElf([{ go: [150 + i * 22, 190 + (i % 2) * 6] }, { wait: i * 0.9, dir: -1 }, { fn: (e) => say(e, '♪ ' + CAROLS[key][i % CAROLS[key].length] + ' ♪', 3) }, { wait: 5, pose: 'sing' }]); }
-}
 function encStart() { surprise(); }
 
 function think(dt) {
-  snowThink(dt); stockThink(dt); santaThink(dt); carolThink(dt); deerThink(dt); gramoThink(dt);
+  moreThink(dt); snowThink(dt); stockThink(dt); santaThink(dt); carolThink(dt); deerThink(dt); gramoThink(dt);
   if (S.sleigh) { S.sleigh.t += dt; S.sleigh.x += 26 * dt; if (S.sleigh.x > 110) S.sleigh = null; }
   S.trainA += dt * (0.28 + (S.playing ? 0.3 + S.energy * 0.25 : 0));
   S.shelfX += dt * (S.playing ? 16 + S.energy * 8 : 9);
@@ -1112,22 +1408,24 @@ function think(dt) {
   CATS.forEach((c) => catThink(c, dt));
   S.elfNext -= dt; if (S.elfNext <= 0) { S.elfNext = S.playing ? 2.5 + rnd() * 3 : 6 + rnd() * 6; if (ELVES.length < 5) elfJob(); }
   S.kitNext -= dt; if (S.kitNext <= 0) { S.kitNext = 7 + rnd() * 10; popKitten(); }
-  S.evNext -= dt; if (S.evNext <= 0) { S.evNext = (S.playing ? 22 : 35) + rnd() * 20; const k = pick(['sleigh', 'deer', 'car', 'car', 'sleigh', 'deer']); surprise(k); }
+  S.evNext -= dt; if (S.evNext <= 0) { S.evNext = (S.playing ? 22 : 35) + rnd() * 20; surprise(); }
   S.santaNext -= dt; if (S.santaNext <= 0) { S.santaNext = 60; if (S.santa.st === 'chair' && !S.car) startSanta(); }
   if (S.schemeAuto) { S.schemeNext -= dt; if (S.schemeNext <= 0) nextScheme(); }
   S.schemeK = Math.min(1, S.schemeK + dt / 3);
 }
 function draw(dt, bd) {
-  drawRoom(); drawWindow(); drawDoor(); drawShelf(bd); drawFireplace(bd); CANDLES.forEach(candle); embersDraw(dt); elfHole();
-  fishLamp(); drawGramophone(); drawStool(); drawChair(S.santa.st === 'chair');
-  trackPass(true); trainPass(true); drawTree(bd); drawPresents(dt); trackPass(false); trainPass(false);
+  drawRoom(); drawWindow(); drawDoor(); drawShelf(bd); drawFireplace(bd); CANDLES.forEach(candle); embersDraw(dt); elfHole(); drawTV(bd);
+  fishLamp(); drawGramophone(); drawStool(); drawChair(S.santa.st === 'chair'); cocoaDraw();
+  trackPass(true); trainPass(true); drawTree(bd); drawPresents(dt); trackPass(false); trainPass(false); mistDraw();
   const actors = [];
+  partyActors(actors); gingerActors(actors); ornActors(actors); pupActors(actors);
   TOYS.forEach((t) => actors.push([t.y, () => toy(t.kind, t.x, t.y)]));
   NUTS.forEach((n) => actors.push([n.y, () => nutSprite(n)]));
   ELVES.forEach((e) => actors.push([e.y, () => elfSprite(e)]));
   CATS.forEach((c) => actors.push([c.y, () => catSprite(c)]));
   if (santaWalking()) { const s = S.santa; actors.push([s.y, () => santaStand(s.x, s.y, s.dir, s.st === 'eat' || s.st === 'thanks' ? 0 : Math.floor((s.wt || 0) * 6) % 2, s.st === 'eat' ? 'eat' : s.st === 'thanks' ? 'wave' : '')]); }
   actors.sort((a, b) => a[0] - b[0]).forEach((a) => a[1]());
+  partyOverlay(); isnowDraw(); heartsDraw();
   puffsDraw(dt); gramoDraw(); drawSparks(dt);
   // fire glow on the room
   glow(266, 148, 70, '#ff9a3c', (0.1 + 0.16 * S.energy) * S.fireDim);
@@ -1153,7 +1451,7 @@ requestAnimationFrame(frame);
 cv.addEventListener('click', (e) => {
   const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
   const st = STOCK.find((s) => x > s.x - 2 && x < s.x + 11 && y > 86 && y < 104); if (st) return popKitten(st);
-  if (x > 94 && x < 128 && y > 95 && y < 150) return startCarolers();
+  if (x > 97 && x < 139 && y > 76 && y < 150) return (rnd() < 0.5 ? startParty() : startCarolers()) === false ? (startCarolers() === false && startParty()) : 0;
   if (x > 10 && x < 88 && y > 30 && y < 106) return S.sleigh ? startDeer() : startSleigh();
   if (x > 228 && x < 304 && y > 29 && y < 150) return startSanta();
   const n = NUTS.find((k) => Math.abs(x - k.x) < 6 && y > k.y - 32 && y < k.y); if (n) return taskFeed(n.busy ? null : n);
@@ -1163,14 +1461,12 @@ cv.addEventListener('click', (e) => {
 });
 
 /* ---------- buttons ---------- */
-$('#hol-b-santa').addEventListener('click', () => startSanta());
-$('#hol-b-car').addEventListener('click', () => startCarolers());
-$('#hol-b-sleigh').addEventListener('click', () => startSleigh());
-$('#hol-b-deer').addEventListener('click', () => startDeer());
+(function () { const sel = $('#hol-evsel'); EVENTS.forEach(([k, label]) => { const o = document.createElement('option'); o.value = k; o.textContent = label; sel.appendChild(o); }); })();
+$('#hol-evgo').addEventListener('click', () => { const v = $('#hol-evsel').value; surprise(v === 'random' ? null : v); });
 $('#hol-xrand').addEventListener('click', () => { const p = pick(XMAS.length ? XMAS : PLAYLISTS); sel.value = p[1]; loadEmbed('spotify:playlist:' + p[1], true); });
 try { const sv = localStorage.getItem('hol.scheme'); if (sv && sv !== 'auto' && SCHEMES[+sv]) { S.schemeAuto = false; S.scheme = S.schemePrev = +sv; $('#hol-scheme').value = sv; } } catch (e) {}
 $('#hol-scheme').addEventListener('change', function () { try { localStorage.setItem('hol.scheme', this.value); } catch (e) {} if (this.value === 'auto') { S.schemeAuto = true; S.schemeNext = 40; } else { S.schemeAuto = false; setScheme(+this.value); } });
 $('#hol-fscheme').addEventListener('click', () => { nextScheme(); if (!S.schemeAuto) $('#hol-scheme').value = String(S.scheme); });
 
-window.holDebug = { S, step, surprise, startSanta, startCarolers, startSleigh, startDeer, taskToy, taskFeed, taskBring, songStart, setPlaying, ELVES, CATS, NUTS, TOYS, PRESENTS };
+window.holDebug = { EVENTS, surprise, S, step, surprise, startSanta, startCarolers, startSleigh, startDeer, taskToy, taskFeed, taskBring, songStart, setPlaying, ELVES, CATS, NUTS, TOYS, PRESENTS };
 })();
