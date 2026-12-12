@@ -8,6 +8,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.content.Context;
+import android.content.Intent;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -41,6 +42,26 @@ public class MainActivity extends Activity {
                 web.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);
+            });
+        }
+
+        /** Opens the Spotify app for a moment so it shows up as a speaker, then comes back here. */
+        @JavascriptInterface
+        public void openSpotify() {
+            runOnUiThread(() -> {
+                Intent i = null;
+                for (String p : new String[] { "com.spotify.tv.android", "com.spotify.music" }) {
+                    i = getPackageManager().getLaunchIntentForPackage(p);
+                    if (i != null) break;
+                }
+                if (i == null) return;
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { startActivity(i); } catch (Exception e) { return; }
+                web.postDelayed(() -> {
+                    Intent back = new Intent(MainActivity.this, MainActivity.class);
+                    back.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(back); } catch (Exception e) { }
+                }, 6000);
             });
         }
     }

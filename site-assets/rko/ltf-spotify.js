@@ -8,7 +8,7 @@
   if (window.LTFSP) return;
   var CID_DEFAULT = 'f371dea691a34f28b53f71ff15b17fad';
   var REDIRECT = location.origin + '/rubber-tree-sessions/';
-  var SCOPE = 'user-read-currently-playing user-read-playback-state';
+  var SCOPE = window.SPOTIFY_SCOPE || 'user-read-currently-playing user-read-playback-state';
   var K = { tok: 'rtg-sp-tok', cid: 'rtg-cid', pkce: 'rtg-pkce', ret: 'ltf-sp-return' };
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }

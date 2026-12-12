@@ -10,8 +10,13 @@
      (for example from Rubber Tree's one-time setup box) makes Spotify answer "Invalid client". */
   const CLIENT_ID = 'f371dea691a34f28b53f71ff15b17fad';
   window.SPOTIFY_CLIENT_ID = CLIENT_ID;
+  /* the TV also needs to start, pause and skip songs in the Spotify app */
+  window.SPOTIFY_SCOPE = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
+  const SCOPE_KEY = 'ltf-sp-scope2';
+  const sget = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const sset = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   try { if (localStorage.getItem('rtg-cid') !== CLIENT_ID) localStorage.setItem('rtg-cid', CLIENT_ID); } catch (e) {}
-  function startOver() { ['rtg-cid', 'rtg-pkce', 'rtg-sp-tok', 'ltf-sp-return'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} }); try { localStorage.setItem('rtg-cid', CLIENT_ID); } catch (e) {} start(); }
+  function startOver() { ['rtg-cid', 'rtg-pkce', 'rtg-sp-tok', 'ltf-sp-return', 'ltf-sp-scope2'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} }); try { localStorage.setItem('rtg-cid', CLIENT_ID); } catch (e) {} start(); }
   const css = document.createElement('style');
   css.textContent = `
 #ltf-tv-link{max-width:520px;margin:10px auto 30px;font:18px/1.45 system-ui,sans-serif;text-align:center}
@@ -44,9 +49,10 @@
   function start() {
     if (!code) return askCode();
     if (!window.LTFSP) { show('<h2>Loading…</h2>'); return setTimeout(start, 300); }
-    if (window.LTFSP.connected()) return send();
+    const sc = sget(SCOPE_KEY);
+    if (window.LTFSP.connected() && (sc === '1' || sc === 'pending')) { sset(SCOPE_KEY, '1'); return send(); }
     show(`<h2>🎧 Sign in to Spotify</h2><p>Sign in on this phone and your TV will be connected too. Like the Fish only reads what you’re playing; it can’t change anything in your Spotify.</p><button id="tvl-sp">Sign in with Spotify</button><small>TV code: ${code.slice(0, 4)}-${code.slice(4)}</small><small><a href="#" id="tvl-reset" style="color:#ffd24a">Trouble signing in? Start over</a></small>`);
-    root.querySelector('#tvl-sp').onclick = () => window.LTFSP.connect();
+    root.querySelector('#tvl-sp').onclick = () => { sset(SCOPE_KEY, 'pending'); window.LTFSP.connect(); };
     root.querySelector('#tvl-reset').onclick = (e) => { e.preventDefault(); startOver(); };
   }
   if (!window.LTFSP) { const s = document.createElement('script'); s.src = SRC.replace(/tv\/tv-link\.js.*$/, 'rko/ltf-spotify.js'); document.head.appendChild(s); }

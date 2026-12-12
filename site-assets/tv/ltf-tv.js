@@ -12,6 +12,8 @@
   if (!inApp && !tvParam && !tvSession) return;
   try { sessionStorage.setItem('ltf.tv', '1'); } catch (e) {}
   const native = window.LTFTVNative || null;
+  const BASE = ((document.currentScript && document.currentScript.src) || 'https://cdn.jsdelivr.net/gh/nathancliffordsalmon-sketch/crossfader@main/site-assets/tv/ltf-tv.js').replace(/tv\/ltf-tv\.js.*$/, '');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const css = document.createElement('style');
   css.textContent = `
@@ -75,6 +77,44 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   window.ltfTvConnect = connectSpotify;
   window.ltfTvSpotify = spotifyConnected;
 
+  /* ---------- the remote drives the real Spotify app (needs the "control playback" permission) ---------- */
+  function loadLTFSP() { return new Promise((res) => { if (window.LTFSP) return res(); const s = document.createElement('script'); s.src = BASE + 'rko/ltf-spotify.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
+  async function spApi(method, path, body) {
+    await loadLTFSP(); if (!window.LTFSP) return { status: 0 };
+    const tk = await window.LTFSP.token(); if (!tk) return { status: 401 };
+    try {
+      const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      return { status: r.status, j };
+    } catch (e) { return { status: 0 }; }
+  }
+  async function spState() { const r = await spApi('GET', '/me/player'); return r.status === 200 && r.j ? r.j : null; }
+  async function spDevice() {
+    const r = await spApi('GET', '/me/player/devices'); const d = (r.j && r.j.devices) || [];
+    return d.find((x) => x.is_active) || d.find((x) => /fire|cube|tv/i.test(x.name || '') || x.type === 'TV') || d[0] || null;
+  }
+  function needPermission(r) { const t = JSON.stringify((r && r.j) || ''); return r && (r.status === 401 || (r.status === 403 && /scope|permission/i.test(t))); }
+  const FALLBACK_PL = [['Little Toy Trains Xmas', '1q7EovJ41z7lqw42TWNFSk'], ['Blue Xmas', '5yGXLeg8LmYBB4GQhIYd2b'], ['Good Mood Songs', '5deKqn3QCxmLCkGwOT6ZYH'], ['Video Games', '4KvLmylCkqYL0BBmgxVawD'], ['Nova Scotia', '3bsHXvDpP5NnP9D5RDTbfh']];
+  function playlists() {
+    const all = (window.PQ_PLAYLISTS && window.PQ_PLAYLISTS.length) ? window.PQ_PLAYLISTS : FALLBACK_PL;
+    if (/holiday/.test(location.pathname)) { const x = all.filter(([n]) => /xmas|christmas|holiday|santa|noel|winter/i.test(n)); if (x.length) return x; }
+    return all;
+  }
+  async function spPlay(pl) {
+    let dev = await spDevice();
+    if (!dev && native && native.openSpotify) {
+      toast('Waking up Spotify on this TV…', 'If Spotify stays on the screen, press BACK to come back here', 7000);
+      try { native.openSpotify(); } catch (e) {}
+      for (let i = 0; i < 8 && !dev; i++) { await sleep(1500); dev = await spDevice(); }
+    }
+    if (!dev) { toast('No Spotify speaker found', 'Open Spotify on your phone, play anything and pick this Fire TV as the speaker', 8000); return false; }
+    const r = await spApi('PUT', '/me/player/play?device_id=' + encodeURIComponent(dev.id), pl ? { context_uri: 'spotify:playlist:' + pl[1] } : undefined);
+    if (needPermission(r)) { toast('One more step', 'Connect Spotify again so the TV can start songs (scan the new code)', 6000); setTimeout(connectSpotify, 2500); return false; }
+    if (r.status >= 300) { toast('Spotify didn’t start', r.status === 403 ? 'Starting songs from the TV needs Spotify Premium' : 'Try again, or start it from your phone', 6000); return false; }
+    if (pl) spApi('PUT', '/me/player/shuffle?state=true&device_id=' + encodeURIComponent(dev.id));
+    return true;
+  }
+
   const onMenu = /^\/tv\/?$/.test(location.pathname);
   if (onMenu) {
     window.ltfTvBack = () => { if (q('#ltf-tv-qr')) { closeQR(); return true; } return false; };
@@ -106,19 +146,20 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
   }
   let state = 'idle'; // idle | playing | following | paused
   function audioPlaying() { return qa('audio,video').some((a) => !a.paused && !a.ended); }
-  function playing() { return state === 'following' || state === 'playing' || audioPlaying() || !!C.stop(); }
+  function playing() { return state === 'playing' || audioPlaying() || !!C.stop(); }
   function play() { const b = C.play(); if (!b) return false; b.click(); state = 'playing'; return true; }
-  function follow() {
+  function follow(quiet) {
     const b = C.follow(); if (!b || !spotifyConnected()) return false;
-    b.click(); state = 'following';
-    toast('🎧 Following your Spotify', 'Play music in Spotify and pick this Fire TV as the speaker', 4500);
+    if (state !== 'following') b.click();
+    state = 'following';
+    if (!quiet) toast('🎧 Following your Spotify', 'OK = play / surprise · ▶ next song · ◀ change playlist', 4500);
     return true;
   }
   function pause() {
     if (/fishamp/.test(P)) { const p = q('#pause'); if (p) p.click(); }
     else if (/retroamp/.test(P)) { const p = q('#ra-play'); if (p && audioPlaying()) p.click(); }
     else { const s = C.stop(); if (s) s.click(); }
-    qa('audio,video').forEach((a) => a.pause()); state = 'paused'; return true;
+    qa('audio,video').forEach((a) => a.pause()); if (state !== 'following') state = 'paused'; return true;
   }
   function surprise() {
     if (/retroamp/.test(P)) { const v = q('#ra-viz'); if (v) { v.selectedIndex = (v.selectedIndex + 1) % v.options.length; v.dispatchEvent(new Event('change', { bubbles: true })); toast('✨ ' + v.options[v.selectedIndex].text); return true; } }
@@ -132,34 +173,54 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     const b = C.surprise(); if (b) { b.click(); toast('🎁 Surprise!'); return true; }
     return false;
   }
-  function nextSong() {
-    if (state === 'following') { toast('⏭ Skip songs in Spotify', 'The experience follows along'); return; }
+  async function nextSong() {
+    if (state === 'following') { const r = await spApi('POST', '/me/player/next'); if (needPermission(r)) { toast('One more step', 'Connect Spotify again so the TV can skip songs'); setTimeout(connectSpotify, 2500); } else toast('⏭ Next song'); return; }
     const b = C.next(); if (b) { b.click(); toast('⏭ Next song'); return; }
     toast('⏭ Use the player for the next song', 'Press ▼ to show the controls');
   }
-  /* ◀ walks through: your Spotify (once connected), then every quick-play choice */
+  /* ◀ walks through: Like the Fish playlists in your Spotify app (once connected), then game music and the other quick-play choices */
   function changeMusic() {
     const sel = C.qsel(), list = [];
-    if (spotifyConnected() && C.follow()) list.push({ label: '🎧 Your Spotify', go: follow });
-    if (sel) Array.from(sel.options).forEach((o, i) => { if (!o.disabled && o.value !== '') list.push({ label: o.text, go: () => { sel.selectedIndex = i; sel.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(play, 80); } }); });
+    const isSpotifyOpt = (o) => /spotify|christmas playlist/i.test(o.text) || /^(spotify|xmas)$/.test(o.value);
+    if (spotifyConnected() && C.follow()) playlists().slice(0, 12).forEach((pl) => list.push({ label: '🎧 ' + pl[0] + ' (Spotify)', go: async () => { follow(true); if (await spPlay(pl)) toast('🎧 ' + pl[0], 'Playing in Spotify · the room follows along'); } }));
+    if (sel) Array.from(sel.options).forEach((o, i) => { if (o.disabled || o.value === '' || (spotifyConnected() && isSpotifyOpt(o))) return; list.push({ label: o.text, go: () => { if (state === 'following') spApi('PUT', '/me/player/pause'); state = 'idle'; sel.selectedIndex = i; sel.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(play, 80); toast('🎵 ' + o.text.trim()); } }); });
     if (!list.length) { toast('◀ Pick music from the controls', 'Press ▼ to show them'); return; }
     changeMusic.i = ((changeMusic.i == null ? -1 : changeMusic.i) + 1) % list.length;
-    const it = list[changeMusic.i]; it.go(); toast('🎵 ' + it.label.replace(/^\s+/, ''));
+    list[changeMusic.i].go();
   }
   function showControls() {
     setFull(false);
     setTimeout(() => { const b = C.play() || C.fs(); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } }, 200);
     toast('Controls', 'Arrows + OK to choose · ≡ = back to full screen', 3500);
   }
-  function startMusic() {
-    if (spotifyConnected() && follow()) return;
+  /* OK: in Spotify mode, start a playlist if nothing is playing, otherwise a surprise; else quick play */
+  async function okPressed() {
+    if (state === 'following') {
+      const st = await spState();
+      if (st && st.is_playing) { surprise(); return; }
+      if (st && st.item) { const r = await spApi('PUT', '/me/player/play'); if (r.status < 300) { toast('▶ Playing'); return; } }
+      const pl = playlists()[Math.floor(Math.random() * playlists().length)];
+      if (await spPlay(pl)) toast('🎧 ' + pl[0], 'Playing in Spotify · OK again = a surprise · ◀ = another playlist', 5000);
+      return;
+    }
+    if (playing()) { surprise(); return; }
+    if (spotifyConnected() && follow(true)) return okPressed();
     if (play()) toast('▶ Playing', 'OK again = a surprise · ◀ = change the music');
+  }
+  async function playPause() {
+    if (state === 'following') {
+      const st = await spState();
+      const r = await spApi('PUT', st && st.is_playing ? '/me/player/pause' : '/me/player/play');
+      if (needPermission(r)) { toast('One more step', 'Connect Spotify again so the TV can pause and play'); setTimeout(connectSpotify, 2500); return; }
+      toast(st && st.is_playing ? '⏸ Paused' : '▶ Playing'); return;
+    }
+    if (playing()) { pause(); toast('⏸ Paused'); } else { okPressed(); setFull(true); }
   }
 
   /* ---------- keys: arrows and OK come straight from the remote; the app sends ⏯ ⏪ ⏩ ≡ through ltfTvKey ---------- */
   window.ltfTvKey = function (name) {
     if (q('#ltf-tv-qr')) return;
-    if (name === 'playpause') { if (playing()) { pause(); toast('⏸ Paused'); } else { startMusic(); setFull(true); } }
+    if (name === 'playpause') playPause();
     else if (name === 'next') nextSong();
     else if (name === 'prev') changeMusic();
     else if (name === 'menu') { if (isFull()) showControls(); else { setFull(true); if (document.activeElement) document.activeElement.blur(); toast('Full screen', 'OK = play · ▲ = surprise · ▼ = controls'); } }
@@ -179,7 +240,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') { e.preventDefault(); window.ltfTvKey('playpause'); return; }
     if (!isFull()) return; // outside full screen the remote moves around the controls normally
     let used = true;
-    if (k === 'Enter' || k === ' ') { if (playing()) surprise(); else startMusic(); }
+    if (k === 'Enter' || k === ' ') okPressed();
     else if (k === 'ArrowUp') { if (!surprise()) used = false; }
     else if (k === 'ArrowDown') showControls();
     else if (k === 'ArrowRight' || k === 'MediaTrackNext' || k === 'MediaFastForward') nextSong();
@@ -195,7 +256,8 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
     if (!b) { if (++tries < 40) setTimeout(arrive, 250); return; }
     setTimeout(() => {
       setFull(true); if (document.activeElement) document.activeElement.blur();
-      toast(spotifyConnected() ? 'Press OK to follow your Spotify' : 'Press OK to play', 'OK = play / surprise · ▶ next song · ◀ change music · ▲ surprise · ▼ controls · BACK menu', 7000);
+      if (spotifyConnected() && follow(true)) { spState().then((st) => toast(st && st.is_playing ? '🎧 Following your Spotify' : '🎧 Spotify is connected', st && st.is_playing ? 'OK = a surprise · ▶ next song · ◀ change playlist · BACK menu' : 'Press OK to play a Like the Fish playlist · ◀ to pick one', 7000)); return; }
+      toast('Press OK to play', 'OK = play / surprise · ▶ next song · ◀ change music · ▲ surprise · ▼ controls · BACK menu', 7000);
     }, 700);
   })();
 })();
