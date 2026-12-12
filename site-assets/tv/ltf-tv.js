@@ -33,9 +33,7 @@ html.ltf-tv :focus-visible,html.ltf-tv a:focus,html.ltf-tv button:focus,html.ltf
 /* full screen: bars, buttons and info fade out after a few seconds; any remote press or mouse move brings them back */
 html.ltf-tv :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){transition:opacity .35s ease}
 html.ltf-tv-idle :is(.hol-hud,.isl-hud,.shr-hud,.hol-ov,.isl-ov,.shr-ov,.hol-fs,.isl-fs,.shr-fs,.ltf-cast-btn,.pq-fsbar,#pq-fsx,#pq-fsshop,.cif-ov,.cif-fs,.cif-fsbar,.rtg-fsbtn,.rtg-ctlbtn,.rtg-hud,.ra-fs-x){opacity:0!important;pointer-events:none!important;transition:opacity .9s ease}
-html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}
-/* Rubber Tree: its info panel floats over the bottom of the picture so the tree can use the whole screen */
-html.ltf-tv #rtg.rtg-full .rtg-hud{position:absolute!important;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(180deg,rgba(18,12,8,.55),rgba(18,12,8,.94))}`;
+html.ltf-tv-idle,html.ltf-tv-idle *{cursor:none!important}`;
   document.head.appendChild(css);
   document.documentElement.classList.add('ltf-tv');
 
