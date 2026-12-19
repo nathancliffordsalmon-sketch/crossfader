@@ -37,7 +37,7 @@ body:has(#ltf-tv-menu){overflow:hidden!important}
   root.innerHTML = `<h1>LIKE THE FISH TV</h1><p class="sub">Pick an experience and press <b>OK</b>. Your music, game music or the Like the Fish playlists.</p>
   <div class="grid">${XP.map(([href, t, d, img, bg, e, remote]) => `<a href="${href}?tv=1" style="background-color:${bg};${img ? `background-image:url('${img}')` : ''}">${img ? '' : `<span class="e">${e}</span>`}<b>${t}</b><small>${d}</small></a>`).join('')}</div>
   <div class="grid sp"><a href="#spotify" data-act="sp" style="background:linear-gradient(135deg,#0d3b1e,#1db954)"><span class="e">🎧</span><b id="ltf-tv-spt">Connect Spotify</b><small id="ltf-tv-sps">Scan a QR code with your phone. Then the experiences follow whatever you play in Spotify.</small></a><a href="#update" data-act="up" id="ltf-tv-up" hidden style="background:linear-gradient(135deg,#1a1440,#3a2a8a)"><span class="e">⬆️</span><b id="ltf-tv-upt">App updates</b><small id="ltf-tv-ups">Checking for a newer version…</small></a></div>
-  <p class="help">In an experience: <kbd>OK</kbd> play, then a surprise · <kbd>▶</kbd> next song · <kbd>◀</kbd> change the music · <kbd>▲</kbd> surprise · <kbd>▼</kbd> controls · <kbd>⏯</kbd> pause · <kbd>BACK</kbd> back here</p>`;
+  <p class="help">In an experience: <kbd>OK</kbd> play, then a surprise · <kbd>▶</kbd> next song · <kbd>◀</kbd> or <kbd>▼</kbd> pick music · <kbd>▲</kbd> surprise · <kbd>⏯</kbd> pause · <kbd>BACK</kbd> back here</p>`;
   const hasUpdater = !!(window.LTFTVNative && window.LTFTVNative.checkUpdate);
   const cards = Array.from(root.querySelectorAll('a')).filter((a) => a.dataset.act !== 'up' || hasUpdater);
   let i = 0; try { i = +sessionStorage.getItem('ltf.tv.menu') || 0; } catch (e) {}

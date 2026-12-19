@@ -1,7 +1,7 @@
 /* Like the Fish TV helper: makes every music experience work with a TV remote.
    Switches on inside the Like the Fish TV app (user agent "LTFTV") or when a page is opened with ?tv=1.
-   Remote:  OK = play (then: surprise)   ⏯ = play/pause   ▶ / ⏩ = next song   ◀ / ⏪ = change the music
-            ▲ = surprise   ▼ or ≡ = show the controls (≡ again = back to full screen)   BACK = leave full screen, then the menu
+   Remote:  OK = play (then: surprise)   ⏯ = play/pause   ▶ / ⏩ = next song   ◀ / ▼ / ≡ = pick music (big tiles)
+            ▲ = surprise   BACK = close the picker, then leave full screen, then the menu
    Spotify: window.ltfTvConnect() shows a QR code; the phone signs in and hands the login to the TV. */
 (function () {
   'use strict';
@@ -97,6 +97,7 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
   }
   window.ltfTvConnect = connectSpotify;
   window.ltfTvSpotify = spotifyConnected;
+  window.__ltfTvToast = toast;
 
   /* ---------- the remote drives the real Spotify app (needs the "control playback" permission) ---------- */
   function loadLTFSP() { return new Promise((res) => { if (window.LTFSP) return res(); const s = document.createElement('script'); s.src = BASE + 'rko/ltf-spotify.js'; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
@@ -146,6 +147,10 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     window.ltfTvKey = () => {};
     return;
   }
+
+  /* ---------- the music picker (common/ltf-deck.js): big tiles for every music choice, works with the remote ---------- */
+  if (!window.LTFDeck) { const s = document.createElement('script'); s.src = BASE + 'common/ltf-deck.js'; document.head.appendChild(s); }
+  const deck = () => window.LTFDeck || null;
 
   /* ---------- each experience's controls ---------- */
   const P = location.pathname;
@@ -254,6 +259,9 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     });
   }
   setTimeout(markSpotify, 1500); window.addEventListener('storage', markSpotify);
+  window.ltfTvPlaySpotify = playOnSpotify;
+  window.__ltfTvFollowing = () => state === 'following';
+  window.__ltfTvSurprise = () => (/retroamp|shore-club/.test(P) ? surprise() : false);
   function parseSpotify(u) { const m = String(u || '').match(/(playlist|album|track)[\/:]([A-Za-z0-9]{10,})/); return m ? ['Your link', m[2], m[1]] : null; }
   function plFromSelect(sel) { if (!sel || !sel.value) return null; const o = sel.options[sel.selectedIndex]; const id = parseSpotify(sel.value) ? parseSpotify(sel.value)[1] : sel.value; return /^[A-Za-z0-9]{16,}$/.test(id) ? [o ? o.text : 'Playlist', id, 'playlist'] : null; }
   function randomPl(xmas) { let L = playlists(); if (xmas) { const x = ((window.PQ_PLAYLISTS && window.PQ_PLAYLISTS.length) ? window.PQ_PLAYLISTS : FALLBACK_PL).filter(([n]) => /xmas|christmas|holiday|santa|noel|winter/i.test(n)); if (x.length) L = x; } return L[Math.floor(Math.random() * L.length)]; }
@@ -297,12 +305,13 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     if (q('#ltf-tv-qr')) return;
     if (name === 'playpause') playPause();
     else if (name === 'next') nextSong();
-    else if (name === 'prev') changeMusic();
-    else if (name === 'menu') { if (isFull()) showControls(); else { setFull(true); if (document.activeElement) document.activeElement.blur(); toast('Full screen', 'OK = play · ▲ = surprise · ▼ = controls'); } }
+    else if (name === 'prev') { if (deck()) { if (deck().isOpen()) deck().close(); else deck().open(); } else changeMusic(); }
+    else if (name === 'menu') { if (deck()) { if (deck().isOpen()) deck().close(); else deck().open(); return; } if (isFull()) showControls(); else { setFull(true); if (document.activeElement) document.activeElement.blur(); toast('Full screen', 'OK = play · ▲ = surprise · ▼ = controls'); } }
   };
   window.ltfTvBack = function () {
     wake();
     if (q('#ltf-tv-qr')) { closeQR(); return true; }
+    if (deck() && deck().isOpen()) { deck().close(); return true; }
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { ae.blur(); return true; }
     if (isFull()) { showControls(); return true; }
@@ -318,9 +327,9 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     let used = true;
     if (k === 'Enter' || k === ' ') okPressed();
     else if (k === 'ArrowUp') { if (!surprise()) used = false; }
-    else if (k === 'ArrowDown') showControls();
+    else if (k === 'ArrowDown') { if (deck()) deck().open(); else showControls(); }
     else if (k === 'ArrowRight' || k === 'MediaTrackNext' || k === 'MediaFastForward') nextSong();
-    else if (k === 'ArrowLeft' || k === 'MediaTrackPrevious' || k === 'MediaRewind') changeMusic();
+    else if (k === 'ArrowLeft' || k === 'MediaTrackPrevious' || k === 'MediaRewind') { if (deck()) deck().open(); else changeMusic(); }
     else used = false;
     if (used) { e.preventDefault(); e.stopPropagation(); }
   }, true);
@@ -332,8 +341,8 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     if (!b) { if (++tries < 40) setTimeout(arrive, 250); return; }
     setTimeout(() => {
       setFull(true); if (document.activeElement) document.activeElement.blur();
-      if (spotifyConnected() && follow(true)) { spState().then((st) => toast(st && st.is_playing ? '🎧 Following your Spotify' : '🎧 Spotify is connected', st && st.is_playing ? 'OK = a surprise · ▶ next song · ◀ change playlist · BACK menu' : 'Press OK to play a Like the Fish playlist · ◀ to pick one', 7000)); return; }
-      toast('Press OK to play', 'OK = play / surprise · ▶ next song · ◀ change music · ▲ surprise · ▼ controls · BACK menu', 7000);
+      if (spotifyConnected() && follow(true)) { spState().then((st) => toast(st && st.is_playing ? '🎧 Following your Spotify' : '🎧 Spotify is connected', st && st.is_playing ? 'OK = a surprise · ▶ next song · ◀ pick music · BACK menu' : 'Press OK to play a Like the Fish playlist · ◀ to pick one', 7000)); return; }
+      toast('Press OK to play · ◀ or ▼ to pick music', 'OK = play / surprise · ▶ next song · ▲ surprise · BACK menu', 7000);
     }, 700);
   })();
 })();

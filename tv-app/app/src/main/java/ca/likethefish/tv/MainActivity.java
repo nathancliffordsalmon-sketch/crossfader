@@ -24,6 +24,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.Toast;
+import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -46,6 +49,9 @@ public class MainActivity extends Activity {
     static final String RELEASE = "https://github.com/nathancliffordsalmon-sketch/crossfader/releases/download/tv-app/";
     WebView web;
     volatile boolean updating = false;
+    String lastUrl = HOME;
+    long lastBack = 0;
+    int crashes = 0; long firstCrash = 0;
 
     void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
     static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
@@ -160,10 +166,22 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        hideBars();
+        makeWeb();
+        if (saved != null) { web.restoreState(saved); if (saved.getString("lastUrl") != null) lastUrl = saved.getString("lastUrl"); }
+        else {
+            Uri data = getIntent() != null ? getIntent().getData() : null;
+            web.loadUrl(data != null ? data.toString() : HOME);
+        }
+        web.requestFocus();
+    }
+
+    /** Builds the WebView. Also used to start a fresh one when the old one's page crashed (big visualizers on a
+        small TV box can run it out of memory); without this, Android closes the whole app. */
+    void makeWeb() {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         setContentView(web);
-        hideBars();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -190,8 +208,26 @@ public class MainActivity extends Activity {
                 String scheme = r.getUrl().getScheme();
                 return !("https".equals(scheme) || "http".equals(scheme)); // keep web pages inside the app, ignore other links
             }
+            /* The page's renderer died (usually out of memory): keep the app open, start a fresh page instead. */
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                if (v != web) return true;
+                long now = System.currentTimeMillis();
+                if (now - firstCrash > 60000) { firstCrash = now; crashes = 0; }
+                crashes++;
+                try { ((ViewGroup) v.getParent()).removeView(v); } catch (Exception e) { }
+                try { v.destroy(); } catch (Exception e) { }
+                makeWeb();
+                // crashing over and over on the same page: go back to the menu instead
+                String go = crashes >= 3 ? HOME : lastUrl;
+                web.loadUrl(go);
+                web.requestFocus();
+                Toast.makeText(MainActivity.this, crashes >= 3 ? "That experience needed a rest. Back to the menu." : "Reloading the experience…", Toast.LENGTH_SHORT).show();
+                return true;
+            }
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                if (url != null && url.startsWith("https://likethefish.ca")) lastUrl = url;
                 v.evaluateJavascript("try{Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true});}catch(e){}", null);
             }
             @Override
@@ -205,13 +241,20 @@ public class MainActivity extends Activity {
             @Override
             public void onPermissionRequest(PermissionRequest request) { request.deny(); }
         });
+    }
 
-        if (saved != null) web.restoreState(saved);
-        else {
-            Uri data = getIntent() != null ? getIntent().getData() : null;
-            web.loadUrl(data != null ? data.toString() : HOME);
-        }
-        web.requestFocus();
+    /* Opened again from the launcher (or after Spotify): keep the page that's already showing. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Uri data = intent != null ? intent.getData() : null;
+        if (data != null && web != null) web.loadUrl(data.toString());
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (web != null && level >= TRIM_MEMORY_RUNNING_LOW) web.clearCache(false);
     }
 
     void hideBars() {
@@ -223,7 +266,7 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars(); }
 
     @Override
-    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); out.putString("lastUrl", lastUrl); }
 
     void key(String name) { web.evaluateJavascript("window.ltfTvKey&&window.ltfTvKey('" + name + "')", null); }
 
@@ -243,7 +286,13 @@ public class MainActivity extends Activity {
                 // Ask the page first: it leaves full screen or closes a menu if it can.
                 web.evaluateJavascript("window.ltfTvBack?window.ltfTvBack():false", (res) -> {
                     if ("true".equals(res)) return;
-                    if (web.canGoBack()) web.goBack(); else finish();
+                    String url = web.getUrl() == null ? "" : web.getUrl();
+                    boolean onMenu = url.matches("https://likethefish\\.ca/tv/?(\\?.*)?(#.*)?");
+                    if (!onMenu) { if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME); return; }
+                    // on the menu: press BACK twice to leave, so the app doesn't vanish by accident
+                    long now = System.currentTimeMillis();
+                    if (now - lastBack < 2500) finish();
+                    else { lastBack = now; Toast.makeText(MainActivity.this, "Press BACK again to leave Like the Fish TV", Toast.LENGTH_SHORT).show(); }
                 });
             }
             return true;

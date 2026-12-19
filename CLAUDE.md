@@ -32,3 +32,12 @@ Also add a slim **Quick Play** bar at the top (Random Spotify playlist / C64 / R
 
 ### Fishing hook
 The Fishing page's inline game (base64 in `#cif-src`) calls `window.cifHook({ctx, lvl, fish, beat, t, floor, solid, note, parts, texts})` every frame just before drawing the HUD. `site-assets/rko/fishing-blaster.js` (the Boombox Kid) uses it. Keep that call if you rebuild the Fishing game.
+
+## Music remote (common/ltf-deck.js) — load it on every experience
+Every music experience page loads `site-assets/common/ltf-deck.js` (same jsDelivr commit as the experience script, after it).
+It adds the 🎵 Pick music dock + picker sheet, fades on-screen controls in full screen, and gives the TV remote big tiles
+(ltf-tv.js opens it with ◀ / ▼ / ≡). It drives the experience's own controls, so keep these naming patterns in new
+experiences: `PREFIX-qsel` + `PREFIX-qgo` + `PREFIX-qstop` (quick play), `PREFIX-pl`, `PREFIX-url`, `PREFIX-load`,
+`PREFIX-rand` (Spotify), `PREFIX-mic`, `PREFIX-acct-btn`, `PREFIX-gmnext`, `PREFIX-enc` (surprise), `PREFIX-fs` (full screen),
+`PREFIX-now` (now playing), tabs as `[data-tab="sp|gm|acct|mic"]`. Other selects inside the experience root show up
+automatically as chips under "✨ In this experience".

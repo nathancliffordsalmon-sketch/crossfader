@@ -14,9 +14,11 @@
         android:banner="@drawable/banner"
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTask"
             android:exported="true"
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustPan"
