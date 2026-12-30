@@ -276,6 +276,58 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
     setTimeout(() => { paint(); place(); }, 300);
   }
 
+
+  /* ---------- smooth mode: for slow devices (Fire TV) and anything that starts to lag ----------
+     Glow shadows and canvas filters are very slow on TV graphics chips, so smooth mode switches them off
+     (the experiences' own bloom still glows), caps animation at 30 frames a second, and tells experiences
+     (window.LTF_LITE + an 'ltf-lite' event) so they can draw fewer pixels. Choice is remembered per device. */
+  let liteOn = false;
+  const LITE_KEY = 'ltf.smooth';
+  function liteSaved() { try { return localStorage.getItem(LITE_KEY); } catch (e) { return null; } }
+  function setLite(on, remember) {
+    if (remember) try { localStorage.setItem(LITE_KEY, on ? '1' : '0'); } catch (e) {}
+    if (on === liteOn) return;
+    liteOn = on; window.LTF_LITE = on;
+    document.documentElement.classList.toggle('ltfd-lite', on);
+    window.dispatchEvent(new Event('ltf-lite'));
+  }
+  (function patchCanvas() {
+    const P = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype; if (!P) return;
+    const sb = Object.getOwnPropertyDescriptor(P, 'shadowBlur'), fl = Object.getOwnPropertyDescriptor(P, 'filter');
+    if (sb && sb.set) Object.defineProperty(P, 'shadowBlur', { configurable: true, enumerable: sb.enumerable, get() { return sb.get.call(this); }, set(v) { sb.set.call(this, liteOn ? 0 : v); } });
+    if (fl && fl.set) Object.defineProperty(P, 'filter', { configurable: true, enumerable: fl.enumerable, get() { return fl.get.call(this); }, set(v) { fl.set.call(this, liteOn ? 'none' : v); } });
+    // 30 frames a second in smooth mode: callbacks wait for every other screen refresh
+    const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+    let queue = new Map(), nextId = 1, pending = 0, last = 0;
+    function tick(ts) {
+      pending = 0;
+      if (liteOn && ts - last < 30) { pending = raf(tick); return; }
+      last = ts; const run = queue; queue = new Map();
+      run.forEach((cb) => { try { cb(ts); } catch (e) { setTimeout(() => { throw e; }); } });
+    }
+    window.requestAnimationFrame = function (cb) { const id = nextId++; queue.set(id, cb); if (!pending) pending = raf(tick); return id; };
+    window.cancelAnimationFrame = function (id) { queue.delete(id); if (!queue.size && pending) { caf(pending); pending = 0; } };
+  })();
+  if (liteSaved() === '1' || (TV && liteSaved() !== '0')) setLite(true);
+  /* not decided yet on this device: watch the frame rate while something animates; under ~40 fps, switch on */
+  function watchFps() {
+    if (liteOn || liteSaved() === '0') return;
+    const raf = window.requestAnimationFrame;
+    let n = 0, t0 = 0, slow = 0;
+    (function f(ts) {
+      if (liteOn || document.hidden) { if (!liteOn) setTimeout(watchFps, 5000); return; }
+      if (!t0) t0 = ts;
+      if (++n === 90) {
+        const fps = 90000 / (ts - t0);
+        if (fps < 40 && (C.full() || isPlaying())) slow++; else slow = 0;
+        if (slow >= 2) { setLite(true); toast('⚡ Smooth mode is on', 'This device was struggling, so the fancy glows are off. Change it under 🎵 Pick music.', 5000); return; }
+        n = 0; t0 = ts;
+      }
+      raf(f);
+    })(performance.now());
+  }
+  setTimeout(watchFps, 4000);
+
   /* ---------- the dock ---------- */
   let dock = null;
   function buildDock() {
@@ -375,6 +427,8 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
         ${C.url() && !tv ? `<div class="row more"><input type="url" id="ltfd-link" placeholder="…or paste any Spotify link (playlist, album or song)" aria-label="Spotify link"><button class="chip" data-act="link">▶ Play link</button></div>` : ''}` : ''}
       <h3>More ways to play</h3><div class="grid">${ways.join('')}</div>
       ${thingsHtml()}
+      <h3>⚙️ Picture</h3><div class="chips"><button class="chip${liteOn ? ' sel' : ''}" data-act="lite">⚡ Smooth mode: ${liteOn ? 'on' : 'off'}</button></div>
+      <p class="note">Smooth mode turns off the heaviest glow effects and runs at 30 frames a second. It’s on by default on the TV app; turn it on anywhere things feel laggy.</p>
       ${!tv && playlists().length ? `<p class="note">Spotify tip: hearing only 30-second clips? <a href="https://accounts.spotify.com/login" target="_blank" rel="noopener">Log in to Spotify</a> in this browser once, or use “Follow my Spotify app”.</p>` : ''}
     </div>`;
     const f = q('#ltfd-f', sheet);
@@ -408,6 +462,7 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
       case 'player': lastKind = 'sp'; showControls(); break;
       case 'controls': showControls(); break;
       case 'link': playLink(); break;
+      case 'lite': setLite(!liteOn, true); build(); { const c = q('[data-act="lite"]', sheet); if (c) c.focus({ preventScroll: true }); } toast(liteOn ? '⚡ Smooth mode on' : '✨ Full effects on'); break;
     }
   }
   function isOpen() { return !!(sheet && sheet.classList.contains('on')); }
@@ -475,5 +530,5 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.LTFDeck = { open, close, isOpen, toast, playSpotify, quickPlay, playPause, next, surprise, toggleFull, wake, controls: C, isPlaying, version: 1 };
+  window.LTFDeck = { open, close, isOpen, toast, playSpotify, quickPlay, playPause, next, surprise, toggleFull, wake, controls: C, isPlaying, setLite, version: 2 };
 })();

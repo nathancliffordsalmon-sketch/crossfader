@@ -1051,7 +1051,8 @@ $('#castBtn').onclick=openCast;$('#fsCast').onclick=e=>{e.stopPropagation();open
 const sc=$('#scenes');SCENES.forEach((S,i)=>{const b=document.createElement('button');b.textContent=S().name;b.onclick=()=>openFS(i);sc.appendChild(b);});
 
 /* ================= CANVASES ================= */
-const DPR=()=>Math.min(window.devicePixelRatio||1,1.5);
+/* smooth mode (common/ltf-deck.js sets window.LTF_LITE on the TV app and on devices that lag): draw fewer pixels */
+const DPR=()=>window.LTF_LITE?(/LTFTV/.test(navigator.userAgent)?0.5:0.7):Math.min(window.devicePixelRatio||1,1.5);
 const aqC=$('#aq'),aqX=aqC.getContext('2d');let aqViz=Aquarium(),aqW=0,aqH=0;
 function fitAq(){const r=aqC.getBoundingClientRect(),d=DPR();aqW=Math.max(200,r.width);aqH=300;aqC.width=Math.round(aqW*d);aqC.height=Math.round(aqH*d);aqX.setTransform(d,0,0,d,0,0);aqViz.init(aqW,aqH);}
 const fs=$('#fs'),fsC=$('#fsc'),fsX=fsC.getContext('2d');if(fs.parentElement!==document.body)document.body.appendChild(fs);let fsOpen=false,sceneI=0,viz=null,fw=0,fh=0;
@@ -1080,6 +1081,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='r
   else if((e.key==='n'||e.key==='N')&&fsOpen&&viz&&viz.name==='FLOWER HILLS'){const c=(performance.now()/1000+flowerSkip)%630;flowerSkip+=(c<575?575-c:0);}
 });
 addEventListener('resize',()=>{fitAq();if(fsOpen)fitFS();});
+addEventListener('ltf-lite',()=>{fitAq();if(fsOpen)fitFS();});
 
 /* ================= LOOP ================= */
 let lastT=performance.now()/1000,uiT=0;
