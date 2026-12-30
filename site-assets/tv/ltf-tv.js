@@ -126,10 +126,12 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
   async function spPlay(pl) {
     let dev = await spDevice();
     if (dev && dev.relogin) { toast('Spotify needs you to sign in again', 'Scan the new code with your phone', 6000); setTimeout(connectSpotify, 2500); return false; }
-    if (!dev && native && native.openSpotify) {
-      toast('Waking up Spotify on this TV…', 'If Spotify stays on the screen, press BACK to come back here', 7000);
-      try { native.openSpotify(); } catch (e) {}
-      for (let i = 0; i < 8 && !dev; i++) { await sleep(1500); dev = await spDevice(); if (dev && dev.relogin) dev = null; }
+    if (!dev && native && (native.openSpotifyUri || native.openSpotify)) {
+      // Spotify isn't running on the TV yet: open it (straight to this playlist on app 1.5+); the app comes back by itself
+      toast('Opening Spotify for a moment…', 'Like the Fish comes right back · if it doesn’t, press BACK', 9000);
+      const uri = pl ? 'spotify:' + ((pl[2]) || 'playlist') + ':' + pl[1] : '';
+      try { if (native.openSpotifyUri) native.openSpotifyUri(uri); else native.openSpotify(); } catch (e) {}
+      for (let i = 0; i < 16 && !dev; i++) { await sleep(1500); dev = await spDevice(); if (dev && dev.relogin) dev = null; }
     }
     if (!dev) { toast('No Spotify speaker found', 'Open Spotify on your phone, play anything and pick this Fire TV as the speaker', 8000); return false; }
     const kind = (pl && pl[2]) || 'playlist';
@@ -235,7 +237,8 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
       return;
     }
     if (playing()) { surprise(); return; }
-    if (spotifyConnected() && follow(true)) return okPressed();
+    const s = C.qsel();
+    if (spotifyConnected() && (!s || isSpotifyOpt(s.options[s.selectedIndex])) && follow(true)) return okPressed();
     if (play()) toast('▶ Playing', 'OK again = a surprise · ◀ = change the music');
   }
   async function playPause() {
@@ -261,6 +264,10 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
   setTimeout(markSpotify, 1500); window.addEventListener('storage', markSpotify);
   window.ltfTvPlaySpotify = playOnSpotify;
   window.__ltfTvFollowing = () => state === 'following';
+  /* picking game music or the mic: stop following Spotify (and pause it, so two things don't play at once) */
+  window.__ltfTvLeaveFollow = () => { if (state === 'following') { spApi('PUT', '/me/player/pause'); state = 'idle'; } };
+  window.ltfTvBackFromSpotify = () => { wake(); setFull(true); };
+  window.ltfTvSpotifyMissing = () => toast('Spotify isn’t installed on this TV', 'Get it from the Amazon Appstore, or play Spotify on your phone and pick this Fire TV as the speaker', 8000);
   window.__ltfTvSurprise = () => (/retroamp|shore-club/.test(P) ? surprise() : false);
   function parseSpotify(u) { const m = String(u || '').match(/(playlist|album|track)[\/:]([A-Za-z0-9]{10,})/); return m ? ['Your link', m[2], m[1]] : null; }
   function plFromSelect(sel) { if (!sel || !sel.value) return null; const o = sel.options[sel.selectedIndex]; const id = parseSpotify(sel.value) ? parseSpotify(sel.value)[1] : sel.value; return /^[A-Za-z0-9]{16,}$/.test(id) ? [o ? o.text : 'Playlist', id, 'playlist'] : null; }
@@ -341,8 +348,10 @@ html.ltf-sp .ltf-sp-note{display:block;margin:8px 0;padding:10px 14px;border-rad
     if (!b) { if (++tries < 40) setTimeout(arrive, 250); return; }
     setTimeout(() => {
       setFull(true); if (document.activeElement) document.activeElement.blur();
-      if (spotifyConnected() && follow(true)) { spState().then((st) => toast(st && st.is_playing ? '🎧 Following your Spotify' : '🎧 Spotify is connected', st && st.is_playing ? 'OK = a surprise · ▶ next song · ◀ pick music · BACK menu' : 'Press OK to play a Like the Fish playlist · ◀ to pick one', 7000)); return; }
-      toast('Press OK to play · ◀ or ▼ to pick music', 'OK = play / surprise · ▶ next song · ▲ surprise · BACK menu', 7000);
+      const guide = () => toast('Press OK to play · ◀ or ▼ to pick music', 'OK = play / surprise · ▶ next song · ▲ surprise · BACK menu', 7000);
+      if (!spotifyConnected()) { guide(); return; }
+      // only follow Spotify when something is actually playing there; otherwise leave the room free for any music
+      spState().then((st) => { if (st && st.is_playing && follow(true)) toast('🎧 Playing along with your Spotify', 'OK = a surprise · ▶ next song · ◀ pick other music · BACK menu', 6000); else guide(); });
     }, 700);
   })();
 })();

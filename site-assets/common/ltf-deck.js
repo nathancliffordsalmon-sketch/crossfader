@@ -191,6 +191,7 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
     if (!s || !go) return false;
     const o = Array.from(s.options).find((x) => x.value === value);
     if (TV && spConnected() && o && isSpotifyOpt(o) && window.ltfTvPlaySpotify) { window.ltfTvPlaySpotify(randomPl(value === 'xmas')); lastKind = 'sp'; return true; }
+    if (o && !isSpotifyOpt(o) && window.__ltfTvLeaveFollow) window.__ltfTvLeaveFollow();
     setSel(s, value); go.click(); lastKind = o && isSpotifyOpt(o) ? 'sp' : 'gm';
     if (lastKind === 'sp') nudgeSpotify();
     return true;
@@ -233,7 +234,7 @@ html.ltf-tv .ltfd-notv{display:none!important}`;
     }, 120);
   }
   function useMic() {
-    stopOthers();
+    stopOthers(); if (window.__ltfTvLeaveFollow) window.__ltfTvLeaveFollow();
     const t = C.micTab(); if (t) t.click();
     setTimeout(() => { const b = C.mic(); if (b) { b.click(); lastKind = 'mic'; toast('🎤 Listening to the room', 'Allow the microphone if your browser asks'); } else toast('This experience doesn’t have a mic mode'); }, 120);
   }

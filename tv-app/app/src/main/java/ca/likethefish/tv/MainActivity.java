@@ -1,6 +1,9 @@
 package ca.likethefish.tv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -52,6 +55,10 @@ public class MainActivity extends Activity {
     String lastUrl = HOME;
     long lastBack = 0;
     int crashes = 0; long firstCrash = 0;
+    /* coming back after Spotify was opened */
+    final Handler ui = new Handler(Looper.getMainLooper());
+    boolean awaitingReturn = false; long spotifyAt = 0; int returnTries = 0;
+    final Runnable comeBack = () -> bringBack();
 
     void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
     static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
@@ -141,25 +148,51 @@ public class MainActivity extends Activity {
             }).start();
         }
 
-        /** Opens the Spotify app for a moment so it shows up as a speaker, then comes back here. */
+        /** Opens the Spotify app for a moment (so it shows up as a speaker), then comes back here. */
         @JavascriptInterface
-        public void openSpotify() {
-            runOnUiThread(() -> {
-                Intent i = null;
-                for (String p : new String[] { "com.spotify.tv.android", "com.spotify.music" }) {
-                    i = getPackageManager().getLaunchIntentForPackage(p);
-                    if (i != null) break;
-                }
-                if (i == null) return;
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { startActivity(i); } catch (Exception e) { return; }
-                web.postDelayed(() -> {
-                    Intent back = new Intent(MainActivity.this, MainActivity.class);
-                    back.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { startActivity(back); } catch (Exception e) { }
-                }, 6000);
-            });
+        public void openSpotify() { openSpotifyUri(""); }
+
+        /** Same, but opens Spotify straight to a playlist/album/song (spotify:playlist:ID). */
+        @JavascriptInterface
+        public void openSpotifyUri(String uri) { runOnUiThread(() -> launchSpotify(uri)); }
+    }
+
+    static final String[] SPOTIFY = { "com.spotify.tv.android", "com.spotify.music" };
+
+    void launchSpotify(String uri) {
+        Intent i = null;
+        for (String p : SPOTIFY) {
+            if (getPackageManager().getLaunchIntentForPackage(p) == null) continue;
+            if (uri != null && uri.startsWith("spotify:")) {
+                Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(p);
+                if (v.resolveActivity(getPackageManager()) != null) { i = v; break; }
+            }
+            i = getPackageManager().getLaunchIntentForPackage(p);
+            break;
         }
+        if (i == null) { js("window.ltfTvSpotifyMissing&&window.ltfTvSpotifyMissing()"); return; }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        awaitingReturn = true; spotifyAt = System.currentTimeMillis(); returnTries = 0;
+        try { startActivity(i); } catch (Exception e) { awaitingReturn = false; return; }
+        // Spotify can take a while to start on a TV box; onStop (Spotify really on screen) moves this sooner.
+        ui.removeCallbacks(comeBack);
+        ui.postDelayed(comeBack, 9000);
+    }
+
+    /** Brings Like the Fish TV back in front of Spotify. Android allows this for a few seconds after we start an
+        activity, and every try counts as one, so we try again if Spotify finishes opening on top of us. */
+    void bringBack() {
+        if (!awaitingReturn) return;
+        if (System.currentTimeMillis() - spotifyAt > 30000 || returnTries >= 5) { awaitingReturn = false; return; }
+        returnTries++;
+        try {
+            Intent back = new Intent(this, MainActivity.class);
+            back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(back);
+        } catch (Exception e) { }
+        try { ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).moveTaskToFront(getTaskId(), 0); } catch (Exception e) { }
+        ui.removeCallbacks(comeBack);
+        ui.postDelayed(comeBack, 4000); // still behind Spotify? onResume cancels this
     }
 
     @Override
@@ -303,7 +336,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() { super.onPause(); web.onPause(); }
     @Override
-    protected void onResume() { super.onResume(); web.onResume(); hideBars(); }
+    protected void onStop() {
+        super.onStop();
+        // Spotify is on screen now: give it a few seconds to start the music, then come back
+        if (awaitingReturn) { ui.removeCallbacks(comeBack); ui.postDelayed(comeBack, 3500); }
+    }
+    @Override
+    protected void onResume() {
+        super.onResume(); web.onResume(); hideBars();
+        if (awaitingReturn) {
+            ui.removeCallbacks(comeBack);
+            // back in front: stop trying, unless Spotify is still opening (then onStop arms it again)
+            if (System.currentTimeMillis() - spotifyAt > 12000) awaitingReturn = false;
+            js("window.ltfTvBackFromSpotify&&window.ltfTvBackFromSpotify()");
+        }
+    }
     @Override
     protected void onDestroy() { web.destroy(); super.onDestroy(); }
 }
